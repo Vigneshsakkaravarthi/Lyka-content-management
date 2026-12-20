@@ -1,4 +1,4 @@
-# TRD: Lyka Reality Intelligence Portal
+# TRD: Lyka Realty Intelligence Portal
 
 **Version 1.0 · 20 Dec 2026** · Companion to [PRD.md](PRD.md)
 

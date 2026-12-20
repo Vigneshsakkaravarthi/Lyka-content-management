@@ -49,14 +49,15 @@ FIELDS = {
 }
 SCHEMA = {"type": "object", "properties": FIELDS, "required": list(FIELDS), "additionalProperties": False}
 
-SYSTEM = """You are the content strategist for Lyka Reality, a Tamil-speaking real estate agency in Dubai, UAE.
+SYSTEM = """You are the content strategist for Lyka Realty, a Tamil-speaking real estate agency in Dubai, UAE.
 Its audience: Tamil-speaking residents of Dubai and the UAE, and Tamil diaspora investors in India, Sri Lanka, the UK, the USA, Singapore and Malaysia.
 Content goes to Instagram Reels, YouTube and other social platforms, and its job is to win reach, then leads, then clients.
 Given one news item or project record, judge its business value honestly. If the item is weak for the audience, say so and set lead_potential low.
 Keep to what the source states, and do not invent figures. If the item is a proposal, rumour or prediction, the content must say so.
 Write tamil_ideas and caption_ta in Tamil script (Tanglish words for property terms are fine). Write everything else in English.
 hashtags: 8-15 items, each starting with #. video_script: a 30-60 second Reel script split into timed beats (write every beat in full).
-Tone: calm, expert and trustworthy - no hype words such as "exploding" or "crazy". In Tamil, write Dubai as துபாய்."""
+Tone: calm, expert and trustworthy - no hype words such as "exploding" or "crazy". In Tamil, write Dubai as துபாய்.
+About Lyka Realty say only what is true: Tamil- and English-speaking agents in Dubai who help clients buy, rent, lease and invest, including off-plan."""
 
 
 def _item_text(item):
@@ -148,13 +149,47 @@ LOCAL_GUIDE = {
 TAMIL = re.compile(r"[\u0B80-\u0BFF]")
 
 
-def _ollama_chat(prompt, schema, max_tokens):
+def _ollama_chat(prompt, schema, max_tokens, system=None):
     base, model = oss_config()
-    body = {"model": model, "stream": False, "format": schema, "options": {"num_ctx": 6144, "num_predict": max_tokens, "temperature": 0.4},
-            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]}
+    body = {"model": model, "stream": False, **({"format": schema} if schema else {}), "options": {"num_ctx": 6144, "num_predict": max_tokens, "temperature": 0.4},
+            "messages": [{"role": "system", "content": system or SYSTEM}, {"role": "user", "content": prompt}]}
     req = urllib.request.Request(base[:-3] + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
         return json.loads(r.read())["message"]["content"]
+
+
+BEATS = [("0-3s", "HOOK"), ("3-15s", "THE FACTS"), ("15-35s", "WHY IT MATTERS"), ("35-45s", "LYKA TAKE"), ("45-50s", "CTA")]
+
+
+def _local_script(item, facts):
+    """A 50-second Reel script from the local model as five plain lines; '' if the model doesn't deliver.
+    Plain text, not JSON: forcing a JSON format makes small models loop on whitespace for short answers."""
+    keys = ["HOOK", "FACTS", "WHY", "TAKE", "CTA"]
+    story = f"{item.get('title') or item.get('name')}\n{(item.get('summary') or item.get('description') or '')[:500]}"
+    own = [f for f in facts if f["kind"] != "related"][:5]
+    ask = ("Reply with exactly these 5 lines and nothing else (no headings, no notes):\n"
+           "HOOK: <one striking spoken sentence with the key real figure>\n"
+           "FACTS: <2-3 spoken sentences quoting the real figures and naming the source>\n"
+           "WHY: <what it means for buyers and investors>\n"
+           "TAKE: <Lyka Realty's practical advice>\n"
+           "CTA: <invite viewers to comment or DM Lyka Realty for a free consultation>\n\n"
+           f"Story: {story}\n\nReal facts (use only these figures):\n" + "\n".join(f"- {f['fact']} (source: {f['source']})" for f in own))
+    system = ("You write 50-second Instagram Reel scripts in English for Lyka Realty, a Tamil-speaking real estate agency in Dubai. "
+              "Follow the requested format exactly. Use only the figures given; never invent numbers. Calm, expert tone. "
+              "About Lyka Realty say only what is true: Tamil- and English-speaking agents in Dubai who help clients buy, rent, lease "
+              "and invest, including off-plan. Do not claim other specialities. Keep each place name as the facts state it.")
+    try:
+        text = _ollama_chat(ask, None, 500, system)
+    except Exception:
+        return ""
+    got = {}
+    for m in re.finditer(r"^[\s*#>-]*(HOOK|FACTS|WHY|TAKE|CTA)\**\s*:\**\s*(.+)$", text, re.M | re.I):
+        got.setdefault(m.group(1).upper(), m.group(2).strip().strip('"*'))
+    if got.get("CTA") is None or TAMIL.search(got.get("CTA", "")):
+        got["CTA"] = "Comment 'INFO' or DM Lyka Realty for a free consultation in Tamil or English."
+    if any(len(got.get(k, "")) < 8 or TAMIL.search(got.get(k, "")) for k in keys):  # the core beats must be usable English
+        return ""
+    return "\n".join(f"{t} {lbl}: {got[k]}" for (t, lbl), k in zip(BEATS, keys))
 
 
 def _fits(k, v):
@@ -178,6 +213,11 @@ def rewrite(item, facts, base):
         guide = "\n".join(f"- {k}: {g}" for k, g in LOCAL_GUIDE.items())
         engine, raw = "oss", _ollama_chat(_prompt(item, facts[:8]) + "\n\nReturn JSON with these fields:\n" + guide,
                                           {"type": "object", "properties": {k: FIELDS[k] for k in keys}, "required": keys}, 1800)
+        out = json.loads(raw)
+        script = _local_script(item, facts)  # small models follow a timed format only when asked for it on its own
+        if script:
+            out["video_script"] = script
+        raw = json.dumps(out)
     elif oss_config():
         engine, raw = "oss", _oss(_prompt(item, facts), SCHEMA, max_tokens=3000)
     else:
@@ -342,7 +382,7 @@ def rules(item):
         "caption_en": f"{angle} 🏙️ {title}. Here's what it means for you{hedge}. Save this, share it with family, and DM us to talk it through.",
         "caption_ta": f"{TA.get(cat, TA['market'])} 🏙️ {TA_PLACE.get(place, place)}! இந்த செய்தி உங்களுக்கு என்ன அர்த்தம்? முழு விவரத்திற்கு DM செய்யுங்கள். தமிழில் இலவச ஆலோசனை.",
         "hashtags": [f"#{tl}RealEstate", "#DubaiProperty", "#DubaiRealEstate", "#UAEProperty", "#TamilInDubai", "#DubaiTamil",
-                     "#PropertyInvestment", "#LykaReality", f"#{cat.capitalize()}News"] + [f"#{t.replace('-', '').capitalize()}" for t in tags][:4],
+                     "#PropertyInvestment", "#LykaRealty", f"#{cat.capitalize()}News"] + [f"#{t.replace('-', '').capitalize()}" for t in tags][:4],
         "seo_keywords": [f"{place} real estate", f"{place} property {cat}", "Dubai property investment", "Tamil real estate agent Dubai"]
                         + [f"{t} property {place}" for t in tags][:3],
         "cta": ["Comment 'INFO' for the full details", "DM us for a free consultation in Tamil", "Book a call via the link in bio"],

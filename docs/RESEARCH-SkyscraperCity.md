@@ -1,6 +1,6 @@
 # Research: SkyscraperCity as a Reference Platform
 
-**Purpose:** Pull lessons from SkyscraperCity (SSC, https://www.skyscrapercity.com) for the Lyka Reality Global Real Estate Intelligence & Content Portal.
+**Purpose:** Pull lessons from SkyscraperCity (SSC, https://www.skyscrapercity.com) for the Lyka Realty Global Real Estate Intelligence & Content Portal.
 **Date:** 2026-12-20
 
 ## 0. Sources and confidence

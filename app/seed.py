@@ -45,7 +45,7 @@ SOURCES = [  # verified live on 2026-12-20
     ("New York YIMBY (skyscrapers)", "https://newyorkyimby.com/feed", "Global", "trade"),
     ("Chicago YIMBY (skyscrapers)", "https://chicagoyimby.com/feed", "Global", "trade"),
     ("Florida YIMBY (towers)", "https://floridayimby.com/feed", "Global", "trade"),
-    ("The Hindu - Real Estate (India/NRI)", "https://www.thehindu.com/real-estate/feeder/default.rss", "Global", "major"),
+    ("The Hindu - Real Estate (India/NRI)", "https://www.thehindu.com/real-estate/feeder/default.rss", "Global", "trade"),
     ("ET Realty (India/NRI)", "https://realty.economictimes.indiatimes.com/rss/topstories", "Global", "trade"),
     # Google News: off by default (its links can't be read for figures, and its feed terms are personal/non-commercial).
     ("Google News: Dubai real estate", GN + "Dubai+real+estate+when:7d", "Dubai", "aggregator"),

@@ -1,6 +1,6 @@
-# Lyka Reality: Global Real Estate Intelligence & Content Portal
+# Lyka Realty: Global Real Estate Intelligence & Content Portal
 
-One place where Lyka Reality's CEO and management can see what is happening in Dubai, UAE, GCC and global real estate and development, and turn it into social media content that brings in leads.
+One place where Lyka Realty's CEO and management can see what is happening in Dubai, UAE, GCC and global real estate and development, and turn it into social media content that brings in leads.
 
 ## Run it
 

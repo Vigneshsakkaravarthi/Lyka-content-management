@@ -3,14 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lyka Reality · Intelligence Portal</title>
+<title>Lyka Realty · Intelligence Portal</title>
+<meta name="theme-color" content="#5a1645">
+<link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div id="login" class="login" hidden>
   <form id="loginForm" class="login-card">
-    <div class="brand big"><span class="mark">L</span><div><b>Lyka Reality</b><small>Global Real Estate Intelligence</small></div></div>
-    <label>Email<input name="email" type="email" required autocomplete="username" value="ceo@lyka.local"></label>
+    <div class="login-brand"><img src="/brand/logo.png" alt="Lyka Realty" width="180" height="81"><small>Global Real Estate Intelligence Portal</small></div>
+    <label>Email<input name="email" type="email" required autocomplete="username" placeholder="you@lyka.local"></label>
     <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
     <button class="btn primary" type="submit">Sign in</button>
     <p class="err" id="loginErr" role="alert"></p>
@@ -18,7 +22,7 @@
 </div>
 <div id="shell" class="shell" hidden>
   <aside class="side">
-    <div class="brand"><span class="mark">L</span><div><b>Lyka Reality</b><small>Intelligence Portal</small></div></div>
+    <div class="brand"><img src="/brand/logo.png" alt="Lyka Realty" width="132" height="59"><small>Intelligence Portal</small></div>
     <nav id="nav">
       <a href="#/" data-r="">Dashboard</a>
       <a href="#/news" data-r="news">News & Updates</a>

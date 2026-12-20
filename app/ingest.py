@@ -13,15 +13,25 @@ from . import db
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LykaIntel/1.0"  # standard format; some publisher firewalls reject bare tokens
 STOP = set("the a an of in on at to for and or with by from as is are be its it this that new over after amid into up out than will has have was were says said more how what why who".split())
 
-# Only items that mention at least one of these are kept (general news feeds carry everything).
-DOMAIN = re.compile(r"\b(real estate|propert(y|ies)|housing|homes|home (prices?|sales?|buyers?|loans?)|homebuyers?|homeowners?|villas?|"
-                    r"apartments?|towers?|skyscrapers?|supertall|construction|developers?|development|off-plan|rents?|rental|mortgages?|"
-                    r"metro|railway|rail (line|network|project)|airport|infrastructure|buildings?|masterplan|master plan|land (plots?|sales?|prices?)|"
-                    r"realty|reits?|hotels?|resorts?|giga-?projects?|megaprojects?|urban|bridge|tunnel|landlords?|tenants?|leasing|"
-                    r"square (feet|foot|metres?)|sq ft|freehold|leasehold|brokerage|dld|rera)\b", re.I)
+# Strong terms are about property on their own; weak ones (hotel, metro, airport...) turn up in crime,
+# travel and tech stories too, so they only count when they are in the headline.
+STRONG = re.compile(r"\b(real estate|propert(y|ies)|housing|home (prices?|sales?|buyers?|loans?)|homebuyers?|homeowners?|villas?|"
+                    r"skyscrapers?|supertall|construction|developers?|off-plan|rents?|rental|mortgages?|masterplan|master plan|"
+                    r"land (plots?|sales?|prices?)|realty|reits?|giga-?projects?|megaprojects?|landlords?|tenants?|leasing|"
+                    r"square (feet|foot|metres?)|sq ft|freehold|leasehold|brokerage|dld|rera|townhouses?|residences|penthouses?|breaks? ground|"
+                    r"groundbreaking|emaar|nakheel|damac|aldar|modon|azizi|sobha|binghatti|meraas|ellington|danube|omniyat|wasl|arada|roshn)\b", re.I)
+WEAK = re.compile(r"\b(homes|apartments?|towers?|development|metro|railway|rail (line|network|project)|airport|infrastructure|"
+                  r"buildings?|hotels?|resorts?|urban|bridge|tunnel|(street|road) (project|upgrade|expansion))\b", re.I)
+
+
+def on_topic(title, summary="", tier="major"):
+    if tier == "trade":  # property/construction trade feeds are on-topic by editorial scope
+        return True
+    return bool(STRONG.search(f"{title} {summary}") or WEAK.search(title))
+
 
 REGIONS = [  # (pattern, region, country, city) — first match wins
-    (r"\bdubai\b|jumeirah|downtown dubai|business bay|dubai marina|jebel ali|emaar|nakheel|damac|meraas|sobha|azizi|binghatti|\bdld\b|\brera\b", "Dubai", "UAE", "Dubai"),
+    (r"\bdubai\b|jumeirah|downtown dubai|business bay|dubai marina|jebel ali|emaar|nakheel|damac|meraas|azizi|binghatti|\bdld\b", "Dubai", "UAE", "Dubai"),
     (r"abu dhabi|saadiyat|yas island|aldar|reem island", "UAE", "UAE", "Abu Dhabi"),
     (r"sharjah|arada|alef group", "UAE", "UAE", "Sharjah"),
     (r"ras al khaimah|\brak\b|al marjan", "UAE", "UAE", "Ras Al Khaimah"),
@@ -29,7 +39,7 @@ REGIONS = [  # (pattern, region, country, city) — first match wins
     (r"riyadh|jeddah|neom|saudi|red sea global|diriyah|mukaab|the line\b|qiddiya|roshn", "GCC", "Saudi Arabia", None),
     (r"\bqatar\b|doha|lusail", "GCC", "Qatar", None),
     (r"bahrain|manama|\boman\b|muscat|kuwait", "GCC", None, None),
-    (r"chennai|tamil nadu|coimbatore|madurai|bengaluru|bangalore|mumbai|india", "Global", "India", None),
+    (r"chennai|tamil nadu|coimbatore|madurai|bengaluru|bangalore|mumbai|india|maharashtra|maharera|pune|delhi|gurugram|gurgaon|noida|hyderabad|kolkata|thane|vasai|virar", "Global", "India", None),
     (r"sri lanka|colombo", "Global", "Sri Lanka", None),
     (r"london|\buk\b|britain|england|manchester", "Global", "United Kingdom", None),
     (r"new york|\bus\b|\busa\b|america|miami|texas|california", "Global", "United States", None),
@@ -168,7 +178,7 @@ def store_items(items, source):
     pidx = _projects_index()
     c = db.conn()
     for it in items:
-        if not DOMAIN.search(it["title"] + " " + it["summary"]):
+        if not on_topic(it["title"], it["summary"], source["tier"]):
             continue
         if c.execute("SELECT 1 FROM news WHERE url=?", (it["url"],)).fetchone():
             continue

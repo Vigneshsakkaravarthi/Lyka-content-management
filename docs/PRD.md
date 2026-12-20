@@ -1,10 +1,10 @@
-# PRD: Lyka Reality Global Real Estate Intelligence & Content Portal
+# PRD: Lyka Realty Global Real Estate Intelligence & Content Portal
 
 **Version 1.0 · 20 Dec 2026 · Status: v1 built**
 
 ## 1. Problem
 
-Lyka Reality is a Tamil-speaking real estate agency in Dubai, and it wins clients through content marketing. Today the CEO and the content team search many news sites, developer pages and forums by hand to find out what is happening and what is worth making content about. Information is scattered and hard to verify, and it is not connected to the content pipeline or to lead results.
+Lyka Realty is a Tamil-speaking real estate agency in Dubai, and it wins clients through content marketing. Today the CEO and the content team search many news sites, developer pages and forums by hand to find out what is happening and what is worth making content about. Information is scattered and hard to verify, and it is not connected to the content pipeline or to lead results.
 
 ## 2. Goal
 

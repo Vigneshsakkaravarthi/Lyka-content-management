@@ -43,6 +43,15 @@ def utc(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def dubai_day_utc(day, end=False):
+    """UTC timestamp for the start (or end) of a Dubai calendar day 'YYYY-MM-DD'; 400 on a bad date."""
+    try:
+        start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=DUBAI)
+    except (TypeError, ValueError):
+        raise ApiError(400, "dates must be YYYY-MM-DD")
+    return utc(start + timedelta(days=1 if end else 0))
+
+
 def day_bounds(offset=0):
     """UTC [start, end) for a Dubai-local calendar day."""
     start = datetime.now(DUBAI).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=offset)
@@ -213,6 +222,19 @@ def clean_project(body):
 
 
 class Handler(BaseHTTPRequestHandler):
+    SECURITY_HEADERS = {
+        # Only our own script; Google Fonts for the Lyka typefaces; project photos may be external https images.
+        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                                   "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; "
+                                   "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin",
+    }
+
+    def end_headers(self):
+        for k, v in self.SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        super().end_headers()
+
     server_version = "LykaIntel/1.0"
 
     def log_message(self, fmt, *args):
@@ -297,7 +319,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", mimetypes.guess_type(full)[0] or "application/octet-stream")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "public, max-age=86400")
-            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
             return
@@ -310,7 +331,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", (mimetypes.guess_type(full)[0] or "application/octet-stream") + ("; charset=utf-8" if full.endswith((".html", ".js", ".css")) else ""))
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
@@ -334,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"ok": True}, headers={"Set-Cookie": "sid=; Path=/; Max-Age=0"})
 
     def me(self, q):
+        if q.get("soft") == "1" and not self.user():  # the start-up check: "not signed in" is an answer, not an error
+            return {"anonymous": True}
         u = self.need("read")
         return {**u, "perms": [p for p, roles in PERMS.items() if u["role"] in roles], "ai_engine": ai.engine_name(), "ai_label": ai.engine_label(), "connectors": connectors.configured(),
                 "statuses": STATUSES, "verifications": VERIFS, "idea_statuses": IDEA_STATUSES}
@@ -351,10 +373,10 @@ class Handler(BaseHTTPRequestHandler):
             where.append("(',' || n.tags || ',') LIKE ?"); args.append(f"%,{q['tag']},%")
         if q.get("project"):
             where.append("n.project_id=?"); args.append(int(q["project"]))
-        if q.get("from"):
-            where.append("n.published_at>=?"); args.append(q["from"])
+        if q.get("from"):  # dates are Dubai calendar days
+            where.append("n.published_at>=?"); args.append(dubai_day_utc(q["from"]))
         if q.get("to"):
-            where.append("n.published_at<?"); args.append(q["to"] + "T23:59:59Z" if len(q["to"]) == 10 else q["to"])
+            where.append("n.published_at<?"); args.append(dubai_day_utc(q["to"], end=True))
         if q.get("breaking") == "1":
             where.append("n.is_breaking=1")
         join = ""
@@ -401,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
         order = {"height": "COALESCE(height_m,0) DESC", "name": "name", "completion": "completion_on DESC"}.get(q.get("sort"), "updated_at DESC")
         items = db.rows(f"SELECT id,slug,name,city,country,region,developer,category,status,height_m,floors,value_usd,announced_on,completion_on,verification,"
                         f"(SELECT COUNT(*) FROM news WHERE project_id=projects.id) news_count FROM projects WHERE {' AND '.join(where)} ORDER BY {order}", args)
-        facets = {f: db.rows(f"SELECT {f} k, COUNT(*) n FROM projects WHERE {f} IS NOT NULL AND {f}<>'' GROUP BY {f} ORDER BY n DESC") for f in ("country", "status", "category")}
+        facets = {f: db.rows(f"SELECT {f} k, COUNT(*) n FROM projects WHERE {f} IS NOT NULL AND {f}<>'' GROUP BY {f} ORDER BY n DESC") for f in ("country", "status", "category", "region", "verification")}
         return {"items": items, "facets": facets, "statuses": STATUSES}
 
     def project_detail(self, q, pid):

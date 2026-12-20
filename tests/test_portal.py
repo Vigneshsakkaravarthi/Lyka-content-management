@@ -42,8 +42,13 @@ class Classify(unittest.TestCase):
         self.assertEqual(ingest.classify("Miami's tallest skyscraper sends a message")["category"], "construction")  # 'scrap' in skyscraper
         self.assertEqual(ingest.classify("Tower plan scrapped")["category"], "cancellation")
         for t in ("Erling Haaland matches Harry Kane record", "Australia investigates cyber attack on Home Affairs", "Migrants found on Thai island"):
-            self.assertIsNone(ingest.DOMAIN.search(t), t)
-        self.assertIsNotNone(ingest.DOMAIN.search("Dubai villa prices climb"))
+            self.assertFalse(ingest.on_topic(t), t)
+        self.assertTrue(ingest.on_topic("Dubai villa prices climb"))
+        # Real headlines that leaked in through a weak word in the summary.
+        self.assertFalse(ingest.on_topic("Indian couple found dead in Dubai, social worker says", "found in their apartment"))
+        self.assertFalse(ingest.on_topic("AI boom puts data security in spotlight", "cloud infrastructure spending"))
+        self.assertTrue(ingest.on_topic("Dubai Metro Blue Line opens to riders"))
+        self.assertEqual(ingest.classify("Vasai-Virar ordered to blacklist developers", "MahaRERA said")["country"], "India")
 
     def test_headline_beats_summary(self):
         c = ingest.classify("Modon announces sell-out of residences", "work was delayed elsewhere; a luxury concept", "major")

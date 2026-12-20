@@ -1,4 +1,4 @@
-"""Start the Lyka Reality Intelligence Portal: python run.py  (then open http://localhost:8765)"""
+"""Start the Lyka Realty Intelligence Portal: python run.py  (then open http://localhost:8765)"""
 import os
 
 from app import ai, connectors, db, ingest, seed, server

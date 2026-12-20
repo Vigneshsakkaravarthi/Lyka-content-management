@@ -137,6 +137,7 @@ async function vNews(params) {
     const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
     location.hash = "#/news?" + p.toString();
   };
+  autoApply($("#nf"));
   const go = (n) => { q.set("page", n); location.hash = "#/news?" + q.toString(); };
   $("#prev").onclick = () => go(page - 1); $("#next").onclick = () => go(page + 1);
 }
@@ -149,6 +150,9 @@ function factsBlock(fs) {
     <ul>${fs.map((f) => `<li>${badge("", FACT_KIND[f.kind] || f.kind)} ${esc(f.fact)}
       <span class="small muted">· ${f.url ? `<a href="${safeUrl(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.source)} ↗</a>` : esc(f.source)}${f.date ? " · " + esc(f.date) : ""}</span></li>`).join("")}</ul></div>`;
 }
+
+// Filters apply as soon as a dropdown, date or checkbox changes; text search applies on Enter or Apply.
+const autoApply = (form) => form.querySelectorAll("select, input[type=date], input[type=checkbox]").forEach((el) => (el.onchange = () => form.requestSubmit()));
 
 function ideaBlock(i) {
   const p = i.payload || {};
@@ -246,7 +250,7 @@ async function vProjects(params) {
     <div class="row"><a class="btn ${byLocation ? "" : "primary"} small" href="#/projects?${qs({ view: "" })}">Table</a><a class="btn ${byLocation ? "primary" : ""} small" href="#/projects?${qs({ view: "location" })}">By location</a>
     ${can("projects") ? `<button class="btn gold" id="newP">+ Add project</button>` : ""}</div></div>
   <form class="filters card" id="pf"><input type="hidden" name="view" value="${esc(q.get("view") || "")}"><label>Search<input name="q" value="${esc(q.get("q") || "")}" placeholder="name, developer, city"></label>
-    ${sel("country", "Country")}${sel("status", "Status")}${sel("category", "Category")}
+    ${sel("region", "Region")}${sel("country", "Country")}${sel("status", "Status")}${sel("category", "Category")}${sel("verification", "Verification")}
     <label>Sort<select name="sort">${[["", "Recently updated"], ["height", "Height"], ["name", "Name"], ["completion", "Completion"]].map(([v, l]) => `<option value="${v}" ${q.get("sort") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <button class="btn primary">Apply</button> <a class="btn" href="#/projects">Reset</a></form>
   ${tall.length ? `<div class="card" style="margin-bottom:16px"><h2>Height diagram</h2><div class="sky">${tall.map((p) => `<div><b>${p.height_m}m</b><i style="height:${(p.height_m / maxH) * 170}px"></i><a href="#/projects/${p.id}">${esc(p.name)}</a></div>`).join("")}</div></div>` : ""}
@@ -255,6 +259,7 @@ async function vProjects(params) {
     <td>${sb(p.status)} ${vb(p.verification)}</td><td>${money(p.value_usd)}</td><td>${esc(p.completion_on || "-")}</td><td>${p.news_count}</td></tr>`).join("")}
   </tbody></table></div>`}`;
   $("#pf").onsubmit = (e) => { e.preventDefault(); location.hash = "#/projects?" + new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v)).toString(); };
+  autoApply($("#pf"));
   const np = $("#newP"); if (np) np.onclick = () => projectForm(null);
 }
 
@@ -561,7 +566,8 @@ async function route() {
 function showLogin() { $("#shell").hidden = true; $("#login").hidden = false; }
 
 async function start() {
-  try { ME = await api("/me"); } catch { return; }
+  try { ME = await api("/me?soft=1"); } catch { return; }
+  if (ME.anonymous) { showLogin(); return; }
   $("#login").hidden = true; $("#shell").hidden = false;
   $("#who").innerHTML = `<b style="color:#fff">${esc(ME.name)}</b><div class="small">${esc(ME.role)}</div>`;
   $("#engine").textContent = "AI: " + (ME.ai_label || ME.ai_engine) + (ME.ai_engine === "rules" ? " (start Ollama or set ANTHROPIC_API_KEY)" : "");
