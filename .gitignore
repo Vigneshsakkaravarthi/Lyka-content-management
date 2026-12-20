@@ -1,0 +1,9 @@
+# Live data: database (users, password hashes, connector keys, ideas) and uploaded photos never go to git.
+data/
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+*.pyc
+.env
+.env.*

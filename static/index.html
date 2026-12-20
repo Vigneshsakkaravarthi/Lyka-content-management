@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyka Reality · Intelligence Portal</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <div class="brand big"><span class="mark">L</span><div><b>Lyka Reality</b><small>Global Real Estate Intelligence</small></div></div>
+    <label>Email<input name="email" type="email" required autocomplete="username" value="ceo@lyka.local"></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn primary" type="submit">Sign in</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </form>
+</div>
+<div id="shell" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><span class="mark">L</span><div><b>Lyka Reality</b><small>Intelligence Portal</small></div></div>
+    <nav id="nav">
+      <a href="#/" data-r="">Dashboard</a>
+      <a href="#/news" data-r="news">News & Updates</a>
+      <a href="#/projects" data-r="projects">Projects</a>
+      <a href="#/calendar" data-r="calendar">Upcoming & Calendar</a>
+      <a href="#/reports" data-r="reports">Reports</a>
+      <a href="#/studio" data-r="studio">Content Studio</a>
+      <a href="#/admin" data-r="admin">Sources & Admin</a>
+    </nav>
+    <div class="side-foot">
+      <div id="who"></div>
+      <div id="engine" class="muted small"></div>
+      <button class="btn ghost small" id="logout">Sign out</button>
+    </div>
+  </aside>
+  <main>
+    <header class="top">
+      <form id="globalSearch" class="search"><input name="q" placeholder="Search news, e.g. off-plan Dubai Marina" aria-label="Search news"></form>
+      <div id="syncInfo" class="muted small"></div>
+    </header>
+    <div id="view" class="view"></div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+anthropic>=2.0  # optional: enables Claude recommendations when ANTHROPIC_API_KEY is set
