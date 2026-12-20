@@ -324,7 +324,8 @@ class Handler(BaseHTTPRequestHandler):
         tok = secrets.token_urlsafe(32)
         db.exec_("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))", (tok, u["id"]))
         self.send_json({"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"]},
-                       headers={"Set-Cookie": f"sid={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800"})
+                       headers={"Set-Cookie": f"sid={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800"
+                                + ("; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else "")})
 
     def logout(self, q):
         m = re.search(r"sid=([\w-]+)", self.headers.get("Cookie") or "")

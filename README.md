@@ -69,6 +69,16 @@ python -m unittest discover tests
 
 The tests run offline: no network access and no API key needed.
 
+## Going live (Cloudflare Tunnel)
+
+The portal runs on this PC and Cloudflare gives it a public HTTPS address. Data, syncs and the local AI keep working.
+
+1. **Change every password first** (Admin → Users). The default in this README is public.
+2. Start the portal: `python run.py`
+3. Start the tunnel: `cloudflared tunnel --no-autoupdate --url http://localhost:8765` and share the `https://….trycloudflare.com` address it prints.
+
+The quick-tunnel address changes each time the tunnel restarts, and the PC must stay on. For a permanent address, add a domain to your Cloudflare account, run `cloudflared tunnel login`, create a named tunnel, and route a hostname such as `portal.yourdomain.com` to `http://localhost:8765`. Session cookies are marked `Secure` automatically behind the tunnel.
+
 ## What's inside
 
 | Area | What it does |
