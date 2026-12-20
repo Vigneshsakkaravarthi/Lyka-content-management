@@ -71,13 +71,23 @@ The tests run offline: no network access and no API key needed.
 
 ## Going live (Cloudflare Tunnel)
 
-The portal runs on this PC and Cloudflare gives it a public HTTPS address. Data, syncs and the local AI keep working.
+The portal runs on this PC and Cloudflare gives it a public HTTPS address. Data, syncs and the local AI keep working. Change every password first (Admin → Users); the default in this README is public.
 
-1. **Change every password first** (Admin → Users). The default in this README is public.
-2. Start the portal: `python run.py`
-3. Start the tunnel: `cloudflared tunnel --no-autoupdate --url http://localhost:8765` and share the `https://….trycloudflare.com` address it prints.
+**Always on.** `deploy\start-hidden.vbs` starts two background loops with no windows, and a copy in the Windows Startup folder (`Lyka Portal.vbs`) runs it at every sign-in:
+- `deploy\run-portal.cmd` runs `python run.py` and restarts it 10 s after any crash. Log: `data\logs\portal.log`.
+- `deploy\run-tunnel.cmd` runs the Cloudflare tunnel the same way. Log: `data\logs\tunnel.log`.
 
-The quick-tunnel address changes each time the tunnel restarts, and the PC must stay on. For a permanent address, add a domain to your Cloudflare account, run `cloudflared tunnel login`, create a named tunnel, and route a hostname such as `portal.yourdomain.com` to `http://localhost:8765`. Session cookies are marked `Secure` automatically behind the tunnel.
+Without a domain set up, the tunnel is a quick tunnel: its `https://….trycloudflare.com` address is in `data\logs\tunnel.log` and changes whenever the tunnel restarts.
+
+**Permanent address (portal.lykarealty.ae).** The domain must be in your Cloudflare account. Then run once:
+
+```
+powershell -ExecutionPolicy Bypass -File deploy\setup-domain.ps1 portal.lykarealty.ae
+```
+
+It opens the Cloudflare sign-in (click **Authorize** on the domain), creates the tunnel `lyka-portal`, points the hostname at it, and writes `%USERPROFILE%\.cloudflared\config.yml`. From then on the tunnel loop always uses that address. Session cookies are marked `Secure` automatically behind the tunnel.
+
+The PC must stay on and awake: set **Settings → System → Power → Sleep (plugged in)** to Never.
 
 ## What's inside
 
@@ -105,5 +115,5 @@ Each content recommendation answers the business questions (why it matters, why 
 - **News sources** are 24 direct publisher feeds. The 8 Google News feeds are off by default (their links can't be read for figures, and their terms are personal, non-commercial); an admin can switch them back on.
 - **Real figures in ideas:** each idea quotes figures from the article (or the full text the feed carries), with source and date. Publishers that block automated readers (for example Gulf Business, Construction Dive) fall back to the feed summary or headline, and the panel says so. Always open the source before publishing.
 - **Local AI quality:** a 4B model writes good English and readable Tamil, but checks still matter: weak fields (for example a script without timed beats) keep the rules text, and invented figures are flagged. Claude (`ANTHROPIC_API_KEY`) writes better scripts.
-- **DLD open data** is DLD's public service; it may change without notice, and one source reports it serves the current calendar year only.
+- **DLD open data** is DLD's public service; it may change without notice, and one source reports it serves the current calendar year only. The portal keeps every transaction it has synced, so its own history keeps growing even if the service rolls over at year end.
 - **YouTube / Instagram connectors** are not tested against live accounts (no credentials on the build machine); their parsing is unit-tested. The DLD open-data sync was tested live (3,397 transactions, 13–20 Dec 2026).
