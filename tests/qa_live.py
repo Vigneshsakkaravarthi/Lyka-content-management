@@ -177,7 +177,7 @@ _, _, h = call("/", ck=ck)
 for hdr in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options"):
     check(f"header {hdr}", bool(h.get(hdr)), "missing")
 code, _, _ = call("/../app/server.py")
-check("path traversal blocked", code in (200, 404), code)
+check("path traversal blocked", code in (200, 400, 404), code)
 _, body, _ = call("/..%2fapp%2fserver.py")
 check("path traversal does not leak source", not (isinstance(body, bytes) and b"import" in body), body[:60] if isinstance(body, bytes) else "")
 if VIEWER:
