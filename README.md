@@ -85,7 +85,9 @@ Without a domain set up, the tunnel is a quick tunnel: its `https://….trycloud
 powershell -ExecutionPolicy Bypass -File deploy\setup-domain.ps1 portal.lykarealty.ae
 ```
 
-It opens the Cloudflare sign-in (click **Authorize** on the domain), creates the tunnel `lyka-portal`, points the hostname at it, and writes `%USERPROFILE%\.cloudflared\config.yml`. From then on the tunnel loop always uses that address. Session cookies are marked `Secure` automatically behind the tunnel.
+It opens the Cloudflare sign-in (click **Authorize** on the domain), creates the tunnel `lyka-portal`, points the hostname at it, and writes `%USERPROFILE%\.cloudflared\config.yml`. From then on the tunnel loop always uses that address. If the address does not come up within two minutes, the script puts the temporary link back and says so.
+
+The account you authorise must be the one whose nameservers the domain uses. lykarealty.ae is served from the Cloudflare account on `trevor`/`rosemary.ns.cloudflare.com` (probably your web developer's). Either ask them to add you to that account as a member with DNS and Tunnel permissions, or have them run the script. Then run it with `-Relogin` and pick lykarealty.ae in that account. Session cookies are marked `Secure` automatically behind the tunnel.
 
 The PC must stay on and awake: set **Settings → System → Power → Sleep (plugged in)** to Never.
 
