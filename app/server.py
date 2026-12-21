@@ -338,7 +338,8 @@ class Handler(BaseHTTPRequestHandler):
     def login(self, q):
         b = self.body()
         u = db.row("SELECT * FROM users WHERE email=?", ((b.get("email") or "").strip().lower(),))
-        if not u or hash_pw(b.get("password") or "", u["salt"])[0] != u["pw_hash"]:
+        # Passwords are trimmed when set and checked: spaces at the ends are copy-paste accidents.
+        if not u or hash_pw((b.get("password") or "").strip(), u["salt"])[0] != u["pw_hash"]:
             time.sleep(0.5)
             raise ApiError(401, "wrong email or password")
         tok = secrets.token_urlsafe(32)
@@ -643,7 +644,8 @@ class Handler(BaseHTTPRequestHandler):
     def user_create(self, q):
         self.need("admin")
         b = self.body()
-        if b.get("role") not in PERMS["read"] or not b.get("email") or len(b.get("password") or "") < 8:
+        b["password"] = (b.get("password") or "").strip()
+        if b.get("role") not in PERMS["read"] or not b.get("email") or len(b["password"]) < 8:
             raise ApiError(400, "email, role and a password of at least 8 characters are required")
         h, s = hash_pw(b["password"])
         try:
@@ -661,7 +663,8 @@ class Handler(BaseHTTPRequestHandler):
             if int(uid) == me["id"] and b["role"] != "ceo":
                 raise ApiError(400, "you cannot remove your own admin role")
             db.exec_("UPDATE users SET role=? WHERE id=?", (b["role"], int(uid)))
-        if b.get("password"):
+        if (b.get("password") or "").strip():
+            b["password"] = b["password"].strip()
             if len(b["password"]) < 8:
                 raise ApiError(400, "password must be at least 8 characters")
             h, s = hash_pw(b["password"])

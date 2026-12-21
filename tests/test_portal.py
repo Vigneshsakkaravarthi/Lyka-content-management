@@ -203,6 +203,7 @@ class Api(unittest.TestCase):
     def test_auth_required_and_bad_password(self):
         self.assertEqual(self.call("GET", "/api/dashboard")[0], 401)
         self.assertEqual(self.call("POST", "/api/login", {"email": "ceo@lyka.local", "password": "nope"})[0], 401)
+        self.assertEqual(self.call("POST", "/api/login", {"email": " CEO@lyka.local ", "password": seed.DEFAULT_PW + " "})[0], 200)  # pasted with spaces
 
     def test_image_upload(self):
         import base64
