@@ -77,6 +77,8 @@ The portal runs on this PC and Cloudflare gives it a public HTTPS address. Data,
 - `deploy\run-portal.cmd` runs `python run.py` and restarts it 10 s after any crash. Log: `data\logs\portal.log`.
 - `deploy\run-tunnel.cmd` runs the Cloudflare tunnel the same way. Log: `data\logs\tunnel.log`.
 
+To start them by hand (for example after closing them), double-click `deploy\start-hidden.vbs`. Run it only once: a second copy would fight the first for the same port.
+
 Without a domain set up, the tunnel is a quick tunnel: its `https://….trycloudflare.com` address is in `data\logs\tunnel.log` and changes whenever the tunnel restarts.
 
 **Permanent address (portal.lykarealty.ae).** The domain must be in your Cloudflare account. Then run once:

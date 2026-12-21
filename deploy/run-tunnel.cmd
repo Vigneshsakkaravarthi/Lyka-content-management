@@ -11,5 +11,6 @@ if exist "%USERPROFILE%\.cloudflared\config.yml" (
 ) else (
   "%CF%" tunnel --no-autoupdate --url http://localhost:8765 >> data\logs\tunnel.log 2>&1
 )
-timeout /t 10 /nobreak >nul
+rem timeout needs a console; ping works in a hidden window
+ping -n 11 127.0.0.1 >nul
 goto loop
