@@ -48,6 +48,9 @@ class Classify(unittest.TestCase):
         self.assertFalse(ingest.on_topic("Indian couple found dead in Dubai, social worker says", "found in their apartment"))
         self.assertFalse(ingest.on_topic("AI boom puts data security in spotlight", "cloud infrastructure spending"))
         self.assertTrue(ingest.on_topic("Dubai Metro Blue Line opens to riders"))
+        self.assertFalse(ingest.on_topic("Ukraine stages new attack on Crimea bridge"))
+        self.assertTrue(ingest.on_topic("I don't think real estate is a safe investment after my family lost land in Iraq war"))
+        self.assertTrue(ingest.on_topic("Red Sea Ritz-Carlton opens in spite of Houthi attacks", "the resort includes branded residences"))
         self.assertEqual(ingest.classify("Vasai-Virar ordered to blacklist developers", "MahaRERA said")["country"], "India")
 
     def test_headline_beats_summary(self):

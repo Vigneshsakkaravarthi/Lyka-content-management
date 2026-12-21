@@ -71,17 +71,22 @@ The tests run offline: no network access and no API key needed.
 
 ## Going live (Cloudflare Tunnel)
 
-The portal runs on this PC and Cloudflare gives it a public HTTPS address. Data, syncs and the local AI keep working. Change every password first (Admin → Users); the default in this README is public.
+**Permanent address: https://lyka-portal.antony-johith03.workers.dev** (free, never changes).
 
-**Always on.** `deploy\start-hidden.vbs` starts two background loops with no windows, and a copy in the Windows Startup folder (`Lyka Portal.vbs`) runs it at every sign-in:
+The portal runs on this PC. A Cloudflare quick tunnel gives it a public address that changes on every restart, so a free Cloudflare Worker (`deploy/worker/`) sits in front with a fixed workers.dev address and forwards every request to the current tunnel. `deploy/publish_url.py` watches the tunnel log and stores each new tunnel address in the Worker's KV store (via Wrangler, signed in on this PC) within about 20 seconds. Tested: after a forced tunnel restart the permanent address recovered by itself in 43 s. While the PC is off, the address shows a "portal is starting up" page that retries every 20 s.
+
+Change every password first (Admin → Users); the default in this README is public.
+
+**Always on.** `deploy\start-hidden.vbs` starts three background loops with no windows, and a copy in the Windows Startup folder (`Lyka Portal.vbs`) runs it at every sign-in:
 - `deploy\run-portal.cmd` runs `python run.py` and restarts it 10 s after any crash. Log: `data\logs\portal.log`.
 - `deploy\run-tunnel.cmd` runs the Cloudflare tunnel the same way. Log: `data\logs\tunnel.log`.
+- `deploy\run-publish.cmd` runs the address updater. Log: `data\logs\publish.log`.
 
 To start them by hand (for example after closing them), double-click `deploy\start-hidden.vbs`. Run it only once: a second copy would fight the first for the same port.
 
-Without a domain set up, the tunnel is a quick tunnel: its `https://….trycloudflare.com` address is in `data\logs\tunnel.log` and changes whenever the tunnel restarts.
+To change the Worker: edit `deploy/worker/worker.js`, then run `npx wrangler deploy` in `deploy/worker`. If Wrangler's sign-in ever expires, run `npx wrangler login` once; the updater log shows `FAILED` until then.
 
-**Permanent address (portal.lykarealty.ae).** The domain must be in your Cloudflare account. Then run once:
+**Optional: portal.lykarealty.ae instead.** The domain must be in your Cloudflare account. Then run once:
 
 ```
 powershell -ExecutionPolicy Bypass -File deploy\setup-domain.ps1 portal.lykarealty.ae

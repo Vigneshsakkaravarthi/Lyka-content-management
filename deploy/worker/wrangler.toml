@@ -1,0 +1,8 @@
+name = "lyka-portal"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "ORIGIN"
+id = "4441c358d13449608d3cc074d7bc1c5c"

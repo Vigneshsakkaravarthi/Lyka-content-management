@@ -24,9 +24,15 @@ WEAK = re.compile(r"\b(homes|apartments?|towers?|development|metro|railway|rail 
                   r"buildings?|hotels?|resorts?|urban|bridge|tunnel|(street|road) (project|upgrade|expansion))\b", re.I)
 
 
+# War, crime and accident headlines from general news feeds, even when they mention a bridge or a hotel.
+NOISE = re.compile(r"\b(attacks?|missiles?|drones? strike|air ?strikes?|killed|war|shelling|troops|stabbed|murder|found dead|arrested)\b", re.I)
+
+
 def on_topic(title, summary="", tier="major"):
     if tier == "trade":  # property/construction trade feeds are on-topic by editorial scope
         return True
+    if NOISE.search(title) and not STRONG.search(title) and not re.search(r"\b(opens?|launch(es)?)\b", title, re.I):
+        return False
     return bool(STRONG.search(f"{title} {summary}") or WEAK.search(title))
 
 

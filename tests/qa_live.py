@@ -18,7 +18,7 @@ fails, passes = [], 0
 
 def call(path, body=None, ck=None, method=None):
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, method=method,
-                                 headers={"Content-Type": "application/json", **({"Cookie": ck} if ck else {})})
+                                 headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 LykaQA", **({"Cookie": ck} if ck else {})})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
