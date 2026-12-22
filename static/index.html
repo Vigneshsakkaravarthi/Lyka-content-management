@@ -4,49 +4,101 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lyka Realty · Intelligence Portal</title>
-<meta name="theme-color" content="#5a1645">
+<meta name="theme-color" content="#3b0d2c">
 <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles.css?v=2026-12-22">
 </head>
 <body>
+<!-- Line icons (24px grid, 1.8 stroke), used as <svg class="i"><use href="#i-name"/></svg> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
+    <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><path d="M5 21V4l8-1v18M13 8l6 2v11M3 21h18M8 7h2M8 11h2M8 15h2M16 13h1M16 17h1"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-rank" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  </defs>
+</svg>
+
 <div id="login" class="login" hidden>
+  <div class="login-art" aria-hidden="true">
+    <div class="login-art-in">
+      <img src="/brand/logo.png" alt="" width="200" height="90">
+      <h2>Global real estate intelligence, in one place.</h2>
+      <p>Live development news, project tracking, Dubai market data and AI content ideas for the Lyka Realty team.</p>
+    </div>
+  </div>
   <form id="loginForm" class="login-card">
-    <div class="login-brand"><img src="/brand/logo.png" alt="Lyka Realty" width="180" height="81"><small>Global Real Estate Intelligence Portal</small></div>
+    <div class="login-brand"><img src="/brand/logo.png" alt="Lyka Realty" width="150" height="68"></div>
+    <div><h1>Sign in</h1><p class="muted">Intelligence Portal for the Lyka Realty team</p></div>
     <label>Email<input name="email" type="email" required autocomplete="username" placeholder="you@lyka.local"></label>
     <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-    <button class="btn primary" type="submit">Sign in</button>
+    <button class="btn primary lg" type="submit">Sign in</button>
     <p class="err" id="loginErr" role="alert"></p>
   </form>
 </div>
+
 <div id="shell" class="shell" hidden>
-  <aside class="side">
-    <div class="brand"><img src="/brand/logo.png" alt="Lyka Realty" width="132" height="59"><small>Intelligence Portal</small></div>
-    <nav id="nav">
-      <a href="#/" data-r="">Dashboard</a>
-      <a href="#/news" data-r="news">News & Updates</a>
-      <a href="#/projects" data-r="projects">Projects</a>
-      <a href="#/calendar" data-r="calendar">Upcoming & Calendar</a>
-      <a href="#/reports" data-r="reports">Reports</a>
-      <a href="#/studio" data-r="studio">Content Studio</a>
-      <a href="#/admin" data-r="admin">Sources & Admin</a>
+  <aside class="side" id="side">
+    <div class="brand"><img src="/brand/logo.png" alt="Lyka Realty" width="118" height="53"><small>Intelligence Portal</small></div>
+    <nav id="nav" aria-label="Main">
+      <div class="nav-h">Overview</div>
+      <a href="#/" data-r=""><svg class="i"><use href="#i-home"/></svg>Dashboard</a>
+      <a href="#/whatsnew" data-r="whatsnew"><svg class="i"><use href="#i-pulse"/></svg>What's New</a>
+      <div class="nav-h">Intelligence</div>
+      <a href="#/news" data-r="news"><svg class="i"><use href="#i-news"/></svg>News &amp; Updates</a>
+      <a href="#/projects" data-r="projects"><svg class="i"><use href="#i-building"/></svg>Projects<span class="nav-n" id="nb-projects" hidden></span></a>
+      <a href="#/communities" data-r="communities"><svg class="i"><use href="#i-pin"/></svg>Communities</a>
+      <a href="#/rankings" data-r="rankings"><svg class="i"><use href="#i-rank"/></svg>Rankings</a>
+      <a href="#/calendar" data-r="calendar"><svg class="i"><use href="#i-cal"/></svg>Upcoming &amp; Calendar</a>
+      <div class="nav-h">Content</div>
+      <a href="#/studio" data-r="studio"><svg class="i"><use href="#i-spark"/></svg>Content Studio<span class="nav-n" id="nb-studio" hidden></span></a>
+      <a href="#/reports" data-r="reports"><svg class="i"><use href="#i-report"/></svg>Reports</a>
+      <div class="nav-h">Settings</div>
+      <a href="#/admin" data-r="admin"><svg class="i"><use href="#i-gear"/></svg>Sources &amp; Admin</a>
     </nav>
     <div class="side-foot">
-      <div id="who"></div>
-      <div id="engine" class="muted small"></div>
-      <button class="btn ghost small" id="logout">Sign out</button>
+      <div class="me"><span class="avatar" id="avatar"></span><div id="who"></div>
+        <button class="icon-btn" id="logout" title="Sign out" aria-label="Sign out"><svg class="i"><use href="#i-out"/></svg></button></div>
+      <div id="engine" class="engine"></div>
     </div>
   </aside>
+  <div class="scrim" id="scrim" hidden></div>
   <main>
     <header class="top">
-      <form id="globalSearch" class="search"><input name="q" placeholder="Search news, e.g. off-plan Dubai Marina" aria-label="Search news"></form>
-      <div id="syncInfo" class="muted small"></div>
+      <button class="icon-btn menu" id="menuBtn" aria-label="Open menu"><svg class="i"><use href="#i-menu"/></svg></button>
+      <form id="globalSearch" class="search" role="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input name="q" placeholder="Search news, projects and places…" aria-label="Search news" autocomplete="off">
+        <kbd>/</kbd>
+      </form>
+      <div class="top-r">
+        <div id="syncInfo" class="live"></div>
+        <button class="icon-btn" id="notifBtn" title="Turn on breaking-news alerts on this computer" aria-label="Enable breaking-news alerts" hidden><svg class="i"><use href="#i-bell"/></svg></button>
+      </div>
     </header>
+    <div id="breaking" class="breaking" role="alert" hidden></div>
+    <button id="stale" class="stale" type="button" hidden></button>
     <div id="view" class="view"></div>
   </main>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="/app.js"></script>
+<script src="/app.js?v=2026-12-22"></script>
 </body>
 </html>

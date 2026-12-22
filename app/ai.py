@@ -16,7 +16,7 @@ OSS_BASE = os.environ.get("LYKA_AI_BASE_URL")
 OSS_MODEL = os.environ.get("LYKA_AI_MODEL", "")
 OSS_KEY = os.environ.get("LYKA_AI_KEY", "")
 OLLAMA = os.environ.get("LYKA_OLLAMA_URL", "http://127.0.0.1:11434")
-PREFERRED = ["gemma3:12b", "qwen3:8b", "gemma3:4b", "qwen3:4b", "llama3.1:8b", "llama3.2:3b"]  # best Tamil first
+PREFERRED = ["gpt-oss:20b", "gemma3:12b", "qwen3:8b", "gemma3:4b", "qwen3:4b", "llama3.1:8b", "llama3.2:3b"]  # best Tamil first
 _detected = {"at": 0.0, "cfg": None}
 
 
@@ -56,7 +56,9 @@ Given one news item or project record, judge its business value honestly. If the
 Keep to what the source states, and do not invent figures. If the item is a proposal, rumour or prediction, the content must say so.
 Write tamil_ideas and caption_ta in Tamil script (Tanglish words for property terms are fine). Write everything else in English.
 hashtags: 8-15 items, each starting with #. video_script: a 30-60 second Reel script split into timed beats (write every beat in full).
-Tone: calm, expert and trustworthy - no hype words such as "exploding" or "crazy". In Tamil, write Dubai as துபாய்.
+Tone: calm, expert and trustworthy - no hype words such as "exploding", "booming" or "crazy". In Tamil, write Dubai as துபாய் and keep the name "Lyka Realty" in English letters.
+Never give investment promises: do not call a property or market safe, guaranteed, risk-free or sure, and do not promise returns or price rises.
+When you name a source for a figure, use exactly the source listed next to that fact.
 About Lyka Realty say only what is true: Tamil- and English-speaking agents in Dubai who help clients buy, rent, lease and invest, including off-plan."""
 
 
@@ -126,6 +128,7 @@ def recommend(item, facts=()):
     """Instant version: rules engine + real facts. Returns (engine, payload, score)."""
     facts = list(facts or [])
     p = with_facts(rules(item), item, facts)
+    p["hashtags"] = dedupe_tags(p.get("hashtags"))
     p["facts"] = facts  # shown with every idea, whatever the engine, so figures can be checked before publishing
     return "rules", p, score(p)
 
@@ -149,13 +152,31 @@ LOCAL_GUIDE = {
 TAMIL = re.compile(r"[\u0B80-\u0BFF]")
 
 
+def _think(model):
+    """Reasoning models spend the token budget on hidden thinking first; long Tamil JSON then gets cut off mid-string.
+    qwen3 can switch thinking off; gpt-oss only goes down to "low". Other models do not think, so send nothing."""
+    m = (model or "").lower()
+    return {"think": "low"} if "gpt-oss" in m else {"think": False} if "qwen3" in m else {}
+
+
 def _ollama_chat(prompt, schema, max_tokens, system=None):
     base, model = oss_config()
-    body = {"model": model, "stream": False, **({"format": schema} if schema else {}), "options": {"num_ctx": 6144, "num_predict": max_tokens, "temperature": 0.4},
+    body = {"model": model, "stream": False, **_think(model), **({"format": schema} if schema else {}),
+            "options": {"num_ctx": 8192, "num_predict": max_tokens, "temperature": 0.4},
             "messages": [{"role": "system", "content": system or SYSTEM}, {"role": "user", "content": prompt}]}
     req = urllib.request.Request(base[:-3] + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
         return json.loads(r.read())["message"]["content"]
+
+
+def _ollama_json(prompt, schema, max_tokens):
+    """JSON from the local model, asking once more if the first answer is cut off or malformed."""
+    for attempt in (1, 2):
+        try:
+            return json.loads(_ollama_chat(prompt, schema, max_tokens))
+        except json.JSONDecodeError:
+            if attempt == 2:
+                raise
 
 
 BEATS = [("0-3s", "HOOK"), ("3-15s", "THE FACTS"), ("15-35s", "WHY IT MATTERS"), ("35-45s", "LYKA TAKE"), ("45-50s", "CTA")]
@@ -211,9 +232,9 @@ def rewrite(item, facts, base):
     elif oss_config() and not OSS_BASE:  # local Ollama: creative fields only, with a guide per field
         keys = list(LOCAL_GUIDE)
         guide = "\n".join(f"- {k}: {g}" for k, g in LOCAL_GUIDE.items())
-        engine, raw = "oss", _ollama_chat(_prompt(item, facts[:8]) + "\n\nReturn JSON with these fields:\n" + guide,
-                                          {"type": "object", "properties": {k: FIELDS[k] for k in keys}, "required": keys}, 1800)
-        out = json.loads(raw)
+        engine = "oss"
+        out = _ollama_json(_prompt(item, facts[:8]) + "\n\nReturn JSON with these fields:\n" + guide,
+                           {"type": "object", "properties": {k: FIELDS[k] for k in keys}, "required": keys}, 4096)
         script = _local_script(item, facts)  # small models follow a timed format only when asked for it on its own
         if script:
             out["video_script"] = script
@@ -233,12 +254,76 @@ def rewrite(item, facts, base):
             p[k] = v
     p["engine_model"] = MODEL if engine == "claude" else oss_config()[1]
     p["unchecked_figures"] = unchecked_figures(p, item, facts)
+    p["risky_claims"] = risky_claims(p)
+    p["misattributed"] = misattributed(p, facts)
+    p["hashtags"] = dedupe_tags(p.get("hashtags"))
+    for k in ("caption_ta", "tamil_ideas"):
+        p[k] = [fix_tamil(x) for x in p[k]] if isinstance(p.get(k), list) else fix_tamil(p.get(k))
     p.pop("ai_pending", None)
     return engine, p, score(p)
 
 
 def _norm_fig(f):
     return re.sub(r"[\s,]|aed|dhs?|us\$|usd|\$", "", f.lower()).rstrip(".")
+
+
+# Wording an agency must not publish: investment promises (a compliance risk) and hype.
+RISKY = re.compile(r"\b(safe (bet|investment|haven)|guarantee[ds]?|risk[- ]free|no[- ]risk|can'?t (lose|go wrong)|sure[- ]?(shot|thing|fire)|"
+                   r"assured returns?|double your money|prices? will (rise|go up|double)|booming|skyrocket\w*|exploding|crazy|once[- ]in[- ]a[- ]lifetime)\b", re.I)
+CREATIVE = ("topic_title", "hook", "why_important", "video_script", "caption_en", "reel_concepts", "educational_ideas", "trending_angles",
+            "english_ideas", "cta", "lead_opportunities", "audience_relevance")
+
+
+def risky_claims(p):
+    found = []
+    for k in CREATIVE:
+        v = p.get(k)
+        for m in RISKY.finditer(" ".join(v) if isinstance(v, list) else v or ""):
+            if m.group(0).lower() not in (x.lower() for x in found):
+                found.append(m.group(0))
+    return found
+
+
+CASE_ENDING = {"டுக்கு": "க்கு", "க்கு": "க்கு", "டை": "யை", "யை": "யை", "டின்": "யின்", "யின்": "யின்", "டில்": "யில்"}
+# Spellings models get wrong even when told: Dubai is துபாய், and the agency name stays in English.
+TAMIL_FIXES = [(re.compile(r"டுபாய்"), "துபாய்"),
+               (re.compile(r"(?:ல்யா|லைகா|லைக்கா|லிகா|லிக்கா)\s*(?:ரியல்டி|ரியால்டி|ரியல்\s*எஸ்டேட்)(டுக்கு|டை|டின்|டில்|யின்|யை|க்கு)?"),
+                lambda m: "Lyka Realty" + ("-" + CASE_ENDING[m.group(1)] if m.group(1) else ""))]
+
+
+def fix_tamil(text):
+    if not isinstance(text, str):
+        return text
+    for rx, good in TAMIL_FIXES:
+        text = rx.sub(good, text)
+    return text
+
+
+def dedupe_tags(tags):
+    seen, out = set(), []
+    for t in tags or []:
+        if t.lower() not in seen:
+            seen.add(t.lower()); out.append(t)
+    return out
+
+
+def misattributed(p, facts):
+    """Figures credited on screen to a source other than the one that reported them, e.g. DLD data shown as 'Source: a magazine'."""
+    from .facts import FIGURE
+    out = []
+    for ln in re.split(r"\n|(?<=\.)\s", " \n".join(str(p.get(k) or "") for k in ("video_script", "caption_en", "hook"))):
+        m = re.search(r"\((?:source|src)\s*:\s*([^)]+)\)", ln, re.I)
+        if not m:
+            continue
+        cited = m.group(1).strip().lower()
+        for x in FIGURE.findall(ln):
+            n = _norm_fig(x)
+            owners = {f["source"] for f in facts if f.get("source") and n and n in _norm_fig(f["fact"])}
+            if owners and not any(o.lower() in cited or cited.split(",")[0] in o.lower() for o in owners):
+                msg = f"{x.strip()} is credited to {m.group(1).strip()}, but it comes from {', '.join(sorted(owners))}"
+                if msg not in out:
+                    out.append(msg)
+    return out
 
 
 def unchecked_figures(p, item, facts):

@@ -102,8 +102,20 @@ def _tokens(s):
     return {w for w in re.findall(r"[a-z0-9]+", (s or "").lower()) if w not in STOP and len(w) > 2}
 
 
+# WordPress feeds end every item with "The post <headline> appeared first on <site>." It is not a fact.
+BOILERPLATE = re.compile(r"The post .{3,400}? appeared first on [^.\n]{2,120}\.?|Continue reading.*$|Read more.*$", re.I)
+GENERIC = set("dubai uae abu dhabi emirates saudi project projects launch launches launched new tower towers city homes property real estate "
+              "market sales billion million developer development first biggest largest record deal plan plans masterplan".split())
+
+
+def salient(title):
+    """Distinctive words of a headline (names, places), for telling whether two stories are about the same thing."""
+    return {w for w in _tokens(title) if len(w) > 3 and w not in GENERIC and not w.isdigit()}
+
+
 def extract_facts(text, title="", limit=6):
     """Sentences that contain a figure, ranked by overlap with the headline and position in the article."""
+    text = BOILERPLATE.sub("", text or "")
     title_t = _tokens(title)
     sentences = [(pi, s) for pi, para in enumerate((text or "").split("\n"))
                  for s in re.split(r"(?<=[.!?])\s+(?=[^\W\d_]|[\"'“])", para)]
@@ -181,7 +193,10 @@ def for_news(n, related=(), project=None, events=(), dld=None, alternates=()):
         out = [_f(n["title"], *src, "headline")]
     if project:
         out += [_f(s, "Portal project record", "", project.get("updated_at"), "project") for s in project_facts(project, events)[:4]]
+    key = salient(n.get("title"))
     for r in related:  # other outlets' recent reporting on the same topic - context, never presented as this story's facts
+        if not key & salient(f"{r.get('title') or ''} {(r.get('summary') or '')[:300]}"):
+            continue  # same category and region is not enough: an Azizi story is no context for an Aldar launch
         out += [_f(s, r.get("source_name"), r.get("url"), r.get("published_at"), "related")
                 for s in extract_facts(r.get("body") or r.get("summary") or "", r.get("title"), limit=1)]
     out += dld_facts(dld, (n.get("region") == "Dubai" or n.get("city") == "Dubai"))

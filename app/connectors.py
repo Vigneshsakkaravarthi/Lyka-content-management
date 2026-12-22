@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from . import db
+from . import db, live
 
 UA = "Mozilla/5.0 (LykaIntel/1.0)"
 SECRET_KEYS = {"youtube_api_key", "instagram_token", "dubai_pulse_key", "dubai_pulse_secret", "ai_api_key"}
@@ -65,6 +65,7 @@ def _run(kind, fn):
         ok, detail = 0, f"{type(e).__name__}: {str(e)[:200]}"
     db.exec_("INSERT INTO connector_runs(kind,started_at,finished_at,ok,detail) VALUES(?,?,?,?,?)",
              (kind, started, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), ok, detail))
+    live.publish({"dld": "market"}.get(kind, kind), {"ok": bool(ok), "detail": detail})  # open dashboards redraw
     return {"ok": bool(ok), "detail": detail}
 
 
@@ -140,6 +141,7 @@ def refresh_one(idea):
     db.exec_("UPDATE content_ideas SET reach=?, engagement=?, metric_platform=?, metric_ref=?, metrics_updated_at=datetime('now') WHERE id=?",
              (data["reach"], data["engagement"], plat, data.get("ref"), idea["id"]))
     db.exec_("INSERT INTO metric_history(idea_id,reach,engagement,source) VALUES(?,?,?,?)", (idea["id"], data["reach"], data["engagement"], plat))
+    live.publish("idea", {"id": idea["id"], "reason": "metrics"})
     return {"id": idea["id"], **data, "platform": plat}
 
 
@@ -328,6 +330,6 @@ def start_schedulers(metrics_min, dld_hours):
                 print("connector loop error:", e)
             time.sleep(seconds)
     if metrics_min > 0:
-        threading.Thread(target=loop, args=(refresh_metrics, metrics_min * 60), daemon=True, name="metrics").start()
+        threading.Thread(target=loop, args=(refresh_metrics, max(60, int(float(metrics_min) * 60))), daemon=True, name="metrics").start()
     if dld_hours > 0:
-        threading.Thread(target=loop, args=(sync_dld, dld_hours * 3600), daemon=True, name="dld").start()
+        threading.Thread(target=loop, args=(sync_dld, max(600, int(float(dld_hours) * 3600))), daemon=True, name="dld").start()

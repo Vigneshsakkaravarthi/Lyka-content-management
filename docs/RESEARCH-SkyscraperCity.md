@@ -1,13 +1,14 @@
 # Research: SkyscraperCity as a Reference Platform
 
 **Purpose:** Pull lessons from SkyscraperCity (SSC, https://www.skyscrapercity.com) for the Lyka Realty Global Real Estate Intelligence & Content Portal.
-**Date:** 2026-12-20
+**Date:** 2026-12-20, checked live in a browser on 2026-12-22 (section 2.3)
 
 ## 0. Sources and confidence
 
 | Source | Result |
 |---|---|
-| Live fetch of `skyscrapercity.com/`, `/forums/` | **Failed.** The site returns `307` to `tollbit.skyscrapercity.com`, which answers `402 Payment Required`. SSC sends automated clients to a paid TollBit gate, so no live page could be read. |
+| Browser visit on 2026-12-22 (home, forum index, UAE, Dubai Projects, Business Bay, a project thread, "#SUPERTALLS OF DUBAI", "Report Status Changes Here", Never Built, What's New) | **Succeeded.** Findings in section 2.3 are **[verified live]**. |
+| Automated fetch of `skyscrapercity.com/`, `/forums/` (2026-12-20) | **Failed.** The site returns `307` to `tollbit.skyscrapercity.com`, which answers `402 Payment Required`. SSC sends automated clients to a paid TollBit gate, so no live page could be read. |
 | Web search (Wikipedia article on SkyscraperCity, mirrors of SSC Dubai threads on other forums, CTBUH Skyscraper Center) | Used to confirm the forum software, ownership and the thread-title format. |
 | Analyst knowledge of the forum | Used for the information architecture, status codes and workflow. These are well-established community conventions, but **the exact current forum names, URLs and counts were not checked against the live site**. |
 
@@ -66,6 +67,21 @@ The UAE has long been one of SSC's busiest regions. Dubai's construction boom is
 - **Dubai** splits into sub-forums for **highrise projects** (one thread per tower), **masterplans / communities** (Dubai Creek Harbour, Dubai Hills, Palm Jebel Ali, Dubai South, Business Bay), **infrastructure** (Dubai Metro Blue Line, Etihad Rail, Al Maktoum Airport expansion, roads and bridges), and **general news / real estate market** discussion.
 - Landmark threads (e.g. **Burj Khalifa**, **Dubai Creek Tower**, **Burj Azizi**) also appear in, or link to, the global supertall sections **[knowledge]**.
 - Threads for completed or cancelled projects stay in place and become an archive.
+
+### 2.3 Verified live on 2026-12-22
+
+- **Scale:** the site header says 152M posts and 1.2M members, since 2002.
+- **Top level** is by height class, then topic, then region: Megatalls, Supertalls, Skyscrapers, Highrises, General Urban Developments; Infrastructure (airports, railways, subways, highways); Urban Showcase and photography; then continental and country forums.
+- **UAE forum** has: Abu Dhabi Projects, Dubai Projects (370K posts), Other Emirates, Infrastructure and Transport, Completed Projects and Thread Archive, Chat 'n Pics.
+- **Dubai Projects is split by district**: Old Dubai and Creek Developments, Downtown District, Business Bay, DubaiLand, Dubai Media City and surroundings, Marsa Dubai, Jumeirah Lakes Towers, Offshore Developments (Palm Jumeirah, Dubai Islands, Palm Jebel Ali), Dubai South, Dubai Completed Projects (218K posts), Never Built (31K).
+- **Pinned UAE threads:** "Report Status Changes Here (#COMPLETED, #NEVER BUILT, #TOPPED OUT, #ON HOLD…)", "Projects Gossip: Proposals for the UAE", "#SUPERTALLS OF DUBAI", "Your Personal Property Investments & The UAE Real Estate Market", a list of cancelled projects, and copyright and news-posting rules.
+- **Dubai thread titles today** put the status first and end with the district: `#UNDER C | Burj Binghatti Jacob & Co Residences | 103F | 557m | Business Bay`, `#GROUND WORKS | Tiger Sky Tower | 600m+ | 120F+ | Res | Business Bay`, `#U/C | Binghatti Skyrise | 3x54F | 250m | Mixed-Use | Business Bay`. Field order varies. Use codes: Res, Com, Hotel, Mixed-Use. Status codes seen: #PROJECT, #APPROVED, #PREP, #GROUND WORKS, #UNDER C / #U/C, #TOPPED OUT / #T/O, #COMPLETED, #NEVER BUILT, #CANCELLED, #VISION, #ARCHIVE.
+- **Business Bay alone** lists about 40 active project threads, plus district reference threads (overview, infrastructure, plot map).
+- **A project thread** (Burj Binghatti, 21 pages): page 1 holds the announcement, renders, source links and plot number; later pages are dated member photos and floor counts ("highest point 87th floor, highest fully poured slab 81st, jumped about 5 floors in 19 days").
+- **"#SUPERTALLS OF DUBAI"** is one hand-edited post listing every Dubai supertall by status (Completed/Topped Out 21, Ground Works/U/C 15, Approved 14, On Hold 10, Vision 12, Cancelled). It was started in 2016 and misses current towers such as Burj Binghatti and Burj Azizi.
+- **Status changes** are reported by members in one thread ("after hours of research…") and applied by moderators later.
+- **"Never Built"** (plans that quietly disappeared) is kept apart from **"Cancelled"** (officially cancelled).
+- **What's New** has tabs: New Posts, Popular, New Showcase, New Gallery, News & Articles, Looking for Replies. Logged-in members can watch threads.
 
 ---
 
@@ -207,6 +223,22 @@ The codes come from long community practice and are also used by SkyscraperPage 
 - `content_ideas` (news_id/project_id, platform, format, hook, caption_ta, caption_en, hashtags, status, assignee, metrics)
 
 ---
+
+### 7.2 Built from the live check (2026-12-22)
+
+| SSC feature seen live | In the portal |
+|---|---|
+| Dubai split by district | **Communities**: 31 Dubai, Abu Dhabi and Northern Emirates communities (`app/places.py`). News and projects are tagged automatically; each community page combines projects, news and **live DLD sales** (count, average price, AED/sq ft, off-plan share, best-selling projects). |
+| `#STATUS \| Name \| height \| floors \| use \| district` titles | The same title line on every project; new `use_type` and `district` fields; **Import list** turns pasted SSC-style lines into projects. |
+| #GROUND WORKS, #NEVER BUILT | Added to the status list. |
+| Floor counts in progress posts | **Floor counter** on timeline updates: floors built of total, floors per month, projected topping-out date. |
+| "#SUPERTALLS OF DUBAI" hand-kept list | **Rankings**: status groups × height class (Megatall 600m+, Supertall 300m+, Skyscraper 150m+), by city, always current. |
+| "Report Status Changes Here" | **Report a status change** for every team member; it joins the news signals in the manager's review queue. |
+| What's New tabs | **What's New**: one feed of news, project updates, construction photos, calendar entries, content ideas, new-project leads and "Following". |
+| Watched threads | **Follow** a project or community; a toast (and a desktop notification in a background tab) when it changes. |
+| New thread when a project is announced; "Projects Gossip" | **New project leads**: a headline with a tower word and a height or floor count that matches no tracked project is queued with one-click **Create project**. |
+
+All of these update live over the event stream (`docs/TRD.md` section 7).
 
 ## 8. Bottom line
 

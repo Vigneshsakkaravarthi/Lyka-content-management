@@ -251,6 +251,23 @@ def upgrade_sources():
         db.exec_("INSERT INTO settings(key,value) VALUES('sources_v2','1')")
 
 
+# Community (district) and use type for the built-in projects, SkyscraperCity-style. Filled only where empty, so edits stick.
+PROJECT_PLACES = {
+    "burj-khalifa": ("Downtown Dubai", "Mixed-Use"), "dubai-creek-tower": ("Dubai Creek Harbour", "Observation"),
+    "burj-azizi": ("Sheikh Zayed Road & Trade Centre", "Mixed-Use"), "nakheel-tower": ("Al Furjan & Jebel Ali", "Mixed-Use"),
+    "palm-jebel-ali": ("Palm Jebel Ali", "Masterplan"), "deira-islands": ("Dubai Islands", "Masterplan"),
+    "dubai-metro-blue-line": (None, "Infrastructure"), "al-maktoum-airport": ("Dubai South", "Infrastructure"),
+    "jeddah-tower": (None, "Mixed-Use"), "the-line-neom": (None, "Masterplan"), "mukaab": (None, "Mixed-Use"),
+    "wynn-al-marjan": ("Al Marjan Island", "Hotel"), "merdeka-118": (None, "Mixed-Use"), "dubai-2040": (None, "Masterplan"),
+    "etihad-rail-passenger": (None, "Infrastructure"), "guggenheim-abu-dhabi": ("Saadiyat Island", "Civic"), "dubailand": ("Dubailand", "Masterplan"),
+}
+
+
+def upgrade_projects():
+    for slug, (district, use) in PROJECT_PLACES.items():
+        db.exec_("UPDATE projects SET district=COALESCE(district, ?), use_type=COALESCE(use_type, ?) WHERE slug=?", (district, use, slug))
+
+
 def run():
     if db.row("SELECT 1 FROM users LIMIT 1"):
         return False
@@ -272,4 +289,5 @@ def run():
         pid = db.row("SELECT id FROM projects WHERE slug=?", (slug,))["id"] if slug else None
         db.exec_("INSERT INTO events(date,title,category,city,country,description,verification,project_id) VALUES(?,?,?,?,?,?,?,?)",
                  (date, title, cat, city, country, desc, ver, pid))
+    upgrade_projects()
     return True

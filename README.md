@@ -25,14 +25,29 @@ python run.py
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` / `LYKA_HOST` | `8765` / `127.0.0.1` | Where the server listens. Use `0.0.0.0` to open it to your office network. |
-| `LYKA_SYNC_MINUTES` | `30` | How often news is collected. `0` turns the schedule off. |
+| `LYKA_SYNC_MINUTES` | `5` | How often news feeds are checked. Unchanged feeds are skipped cheaply. `0` turns the schedule off. |
 | `ANTHROPIC_API_KEY` | (unset) | Turns on Claude for content ideas and executive briefings. Without it, a built-in rules engine is used. |
 | `LYKA_MODEL` | `claude-opus-5-5` | Which Claude model to use. |
 | `LYKA_AI_BASE_URL` | (unset) | Use a **free, open-source local model** instead of Claude: point this at any OpenAI-compatible server, e.g. Ollama's `http://localhost:11434/v1`. No key needed. |
 | `LYKA_AI_MODEL` | `llama3.1` | The model name for that local server. |
-| `LYKA_METRICS_MINUTES` | `60` | How often published-idea social metrics refresh (0 = off). |
-| `LYKA_DLD_HOURS` | `12` | How often DLD transactions sync (0 = off). |
+| `LYKA_METRICS_MINUTES` | `15` | How often published-idea social metrics refresh (0 = off). |
+| `LYKA_DLD_HOURS` | `1` | How often DLD transactions sync (0 = off). |
+| `LYKA_AUTO_IDEAS` | `3` | Content ideas created automatically per sync for the most relevant new stories (0 = off). |
+| `LYKA_AUTO_IDEA_MIN` | `60` | Minimum relevance (0–100) for an automatic idea. |
 | `LYKA_DB` | `data/lyka.db` | SQLite database file. |
+
+### Real time
+
+Everything on screen updates by itself, for every signed-in user, within a second of the change:
+
+- **News** is checked every 5 minutes (all feeds in parallel, about 5 seconds a run). New stories appear on the dashboard at once; on the news list a "new stories" button appears so the list doesn't jump while you read.
+- **Breaking news** shows a red banner on every page. Press **Enable breaking-news alerts** in the top bar to also get desktop notifications when the tab is in the background.
+- **Projects:** when a headline about a tracked project says it was cancelled, delayed, topped out, opened, started or approved, the project timeline gets a highlighted **news signal** with **Apply status** and **Dismiss** buttons. The status never changes without a person confirming it. Open signals are also listed on the dashboard.
+- **Calendar:** dates announced in the news ("opens tomorrow", "launches on 15 January") are added to Upcoming & Calendar with the source link.
+- **Content ideas:** the 3 most relevant new Dubai/UAE stories of each sync get content ideas automatically. Changes on the Content Studio board, project edits and calendar entries made by one person appear on everyone else's screen.
+- **Market data:** DLD transactions refresh hourly, social stats every 15 minutes. Community pages show the new figures as soon as they land.
+- **Communities, rankings and What's New** redraw on every change. **New project leads** appear when a story announces a tower the portal doesn't track. If you **follow** a project or community, you get an alert when it changes, even when someone else made the change.
+- The top bar shows **● Live**, when news was last checked, and when the next check runs. If the connection drops it reconnects by itself and catches up on what it missed.
 
 ### AI options (no leaked keys, ever)
 
@@ -104,7 +119,10 @@ The PC must stay on and awake: set **Settings → System → Power → Sleep (pl
 |---|---|
 | **Dashboard** | Today, yesterday and tomorrow at a glance. Breaking news, top stories, content opportunities, upcoming events, cancellations and stalled projects, Dubai/UAE/Global feeds, trending topics, AI ideas, and 24h/7d/30d summaries. It updates itself when new stories arrive. |
 | **News & Updates** | Full-text search. Filters for region, category, verification, segment (off-plan, luxury, golden visa…), date range and breaking only. Sort by newest, relevance or importance. Each story shows its original source, its publication date, the other outlets covering it, and related stories. |
-| **Projects** | 17 landmark projects to start with (Burj Khalifa, Dubai Creek Tower, Burj Azizi, Nakheel Tower, Palm Jebel Ali, Jeddah Tower, The Line…). Each has a fact sheet, a height diagram, a timeline, and the full change story: what was planned, what changed, why, who decided, the alternative, and the outlook. Changing a status writes a history entry automatically. Two views, modelled on SkyscraperCity: a **Table** and a **By location** tree (country → city), both showing the forum-style line `CITY \| Name \| height \| floors \| STATUS`. Unlike the forum, every field is structured, filterable and kept as history. |
+| **What's New** | One live feed of everything that changes: news, project updates, construction photos, calendar entries, content ideas, new-project leads, and what you follow. Tabs like SkyscraperCity's "What's New". |
+| **Projects** | 17 landmark projects to start with (Burj Khalifa, Dubai Creek Tower, Burj Azizi, Nakheel Tower, Palm Jebel Ali, Jeddah Tower, The Line…). Each has a fact sheet, a height diagram, a timeline, and the full change story: what was planned, what changed, why, who decided, the alternative, and the outlook. Changing a status writes a history entry automatically. Two views, modelled on SkyscraperCity: a **Table** and a **By location** tree (country → city), both showing SkyscraperCity's Dubai title line `#U/C \| Name \| 557m \| 103F \| Res \| Business Bay`. The tree goes country → city → community. Unlike the forum, every field is structured, filterable and kept as history. **Import list** turns pasted lines in that format into projects; **new project leads** from the news can be added in one click. A **floor counter** on construction updates shows floors built, floors per month and the projected topping-out date. Anyone can **Report a status change**; a manager confirms it. **Follow** a project to get alerts. |
+| **Communities** | Downtown, Business Bay, Dubai Marina, JVC, JLT, Dubailand, Palm Jebel Ali… (31 in Dubai, Abu Dhabi and the Northern Emirates). Each page shows its tracked projects, latest news and **live Dubai Land Department sales**: number of deals, average price, AED per sq ft, off-plan share, best-selling projects, latest registered sales. |
+| **Rankings** | Every building with a height, grouped by status (completed, under construction, approved, proposed, on hold, cancelled/never built) and filtered by height class (Megatall 600m+, Supertall 300m+, Skyscraper 150m+) and city: an always-current version of SkyscraperCity's hand-kept "#SUPERTALLS OF DUBAI" list. |
 | **Upcoming & Calendar** | Scheduled events, expected completions, and forward-looking signals from the news ("to launch", "next week"…). |
 | **Reports** | Daily, weekly, monthly, quarterly and yearly reports. A one-click executive briefing is written by Claude, or a statistics summary without it. |
 | **Content Studio** | A board from Suggested to Shortlisted, In production, Published (or Rejected). Each idea records its assignee, platform, URL, reach, engagement and leads. |

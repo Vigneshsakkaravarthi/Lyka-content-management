@@ -24,7 +24,7 @@
 | `app/ai.py` | Content recommendation and briefing: Claude (structured JSON output) or rules engine |
 | `app/server.py` | Routing, auth, permissions, all API endpoints, dashboard and report aggregation, SSE, static files |
 | `app/seed.py` | First-run users, sources, projects with history, calendar |
-| `static/` | `index.html`, `styles.css`, `app.js` (hash-routed SPA) |
+| `static/` | `index.html` (shell, grouped sidebar, inline SVG icon set), `styles.css` (design tokens at the top: colours, radius, shadows), `app.js` (hash-routed SPA; `tabbedCard()` keeps the chosen tab across live redraws) |
 | `app/connectors.py` | Real-time external data: social metrics (YouTube, Instagram), DLD transactions, settings/secrets store, schedulers |
 | `tests/test_portal.py` | Unit and API integration tests |
 
@@ -35,11 +35,13 @@
 | `users` | email, name, role ∈ {ceo, manager, content, viewer}, pw_hash, salt | PBKDF2-SHA256, 200k iterations |
 | `sessions` | token, user_id, expires_at | 7-day HttpOnly cookie |
 | `sources` | name, url, region, tier ∈ {official, major, trade, aggregator}, active, last_status | Tier sets the default verification level |
-| `news` | title, url (unique), title_norm, source_name, published_at (UTC ISO), summary, region, country, city, category, tags, verification, importance, relevance, is_breaking, future_signal, dup_of, coverage, project_id | `dup_of` points to the first report of the story |
+| `news` | title, url (unique), title_norm, source_name, published_at (UTC ISO), summary, region, country, city, district, category, tags, verification, importance, relevance, is_breaking, future_signal, dup_of, coverage, project_id | `dup_of` points to the first report of the story. `district` is the community (`app/places.py`), set for Dubai/UAE stories |
 | `news_fts` | FTS5 over title, summary, tags | Kept in sync by triggers |
-| `projects` | slug, name, aliases, location fields, developer, architect, contractor, category, status, height_m, floors, value_usd, dates, description, original_plan, change_summary, change_reason, decision_by, alternative, future_outlook, verification, image_url, sources | |
-| `project_events` | project_id, date, type, title, detail, source_url, verification, created_by | Project history. Status changes are added automatically |
-| `events` | date, title, category, city, country, description, source_url, verification, project_id | Calendar |
+| `projects` | slug, name, aliases, location fields, district, use_type, floors_built, developer, architect, contractor, category, status, height_m, floors, value_usd, dates, description, original_plan, change_summary, change_reason, decision_by, alternative, future_outlook, verification, image_url, sources | |
+| `project_events` | project_id, date, type, title, detail, source_url, verification, created_by, image_url, floor, suggested_status, reported_by | Project history. Status changes are added automatically. `suggested_status` marks a news signal or team report awaiting review; `floor` feeds the floor counter |
+| `events` | date, title, category, city, country, description, source_url, verification, project_id, news_id, created_at | Calendar. `news_id` is set when the date was detected in a story |
+| `follows` | user_id, kind ∈ {project, district}, ref | What each user follows, for alerts and the "Following" feed |
+| `project_leads` | news_id, title, height_m, floors, city, district, status_guess, use_guess, state ∈ {open, created, dismissed}, project_id | Towers announced in the news that are not tracked yet |
 | `content_ideas` | news_id / project_id, engine, title, payload (JSON), score, status, assignee, platform, published_url, reach, engagement, leads | |
 | `sync_runs` | started/finished, sources, fetched, inserted, duplicates, errors, log | Audit of every sync |
 
@@ -63,7 +65,17 @@ All endpoints are JSON under `/api`. Requests need the session cookie (except lo
 | GET/POST `/sources`, PUT `/sources/{id}` | read / admin | Feed management |
 | POST `/sync`, GET `/sync/runs` | sync / read | Run a sync now (single-flight lock); history |
 | GET/POST `/users`, PUT `/users/{id}` | admin | Users, roles, password reset (ends that user's sessions) |
-| GET `/stream` | read | Server-sent events: `news` whenever a sync stores new items |
+| GET `/stream` | read | Server-sent events for every change (see section 7). Honours `Last-Event-ID` |
+| GET `/poll?after=N` | read | Long-poll twin of `/stream` for links that buffer event streams: returns events newer than N at once, or waits up to 25 s. `after=-1` is the handshake |
+| GET `/live` | read | Current sync state: running, last run, next check time |
+| POST `/projects/{id}/signals/{eid}/dismiss` | projects | Mark a news status signal as checked without changing the status |
+| POST `/projects/{id}/reports` | read | Any signed-in user reports a status change (status, note, source_url); it waits for review |
+| POST `/projects/import` | projects | Bulk-add projects from SkyscraperCity-style title lines (`places.parse_ssc_line`); existing names are skipped |
+| GET `/rankings?city=&country=&class=` | read | Projects with a height, in SSC status groups, tallest first; `class` = Megatall, Supertall, Skyscraper, Highrise |
+| GET `/districts`, GET `/districts/{name}` | read | Communities with project and news counts and live DLD sales; one community's projects, news, activity and DLD market |
+| GET `/activity?kind=` | read | What's New feed. `kind` = all, news, projects, photos, calendar, content, leads, following |
+| POST `/follows` | read | `{kind, ref, on}` follow or unfollow a project or community |
+| POST `/leads/{id}/dismiss` | projects | Close a new-project lead; `POST /projects` with `lead_id` turns one into a project and links its story |
 
 Errors return `{"error": "..."}` with status 400/401/403/404/409/413/415/500.
 
@@ -91,7 +103,14 @@ The server checks permissions on every request. The UI also hides controls a rol
 8. **Score:** importance = category weight + scale words (billion, record, tallest…) + a cancellation bonus. Relevance = region weight (Dubai 40 > UAE 30 > GCC 16 > Global 6) + category + segments + Tamil-diaspora countries + investor terms.
 9. **Breaking and future signals:** breaking = under 6 hours old with importance of 70 or more, or "breaking" in the headline. Future signal = "tomorrow / next week / to launch / scheduled…".
 10. **Project linking:** the headline is matched against project names and aliases.
-11. **Record** a `sync_runs` row with a per-feed log. If new items arrived, bump the SSE version.
+11. **Record** a `sync_runs` row with a per-feed log.
+12. **Follow up** on the new unique stories (`ingest.announce`):
+    - **Project signals:** a headline linked to a tracked project that suggests a status change (cancelled, delayed, topped out, opened, breaks ground, redesigned, approved) adds a `news_signal` timeline entry with `suggested_status`. The status itself is not changed: a manager presses **Apply status** or **Dismiss**. One open signal per project and status.
+    - **Calendar:** dated, forward-looking sentences ("opens tomorrow", "launches on 15 January") become `events` rows with `news_id`, the source link and the story's verification level. Only dates next to an event verb, from today up to about 13 months ahead; end dates ("until…") and past-tense reports are skipped.
+    - **Automatic content ideas:** up to `LYKA_AUTO_IDEAS` (default 3) of the most relevant new stories under 48 hours old with relevance ≥ `LYKA_AUTO_IDEA_MIN` (default 60) get an idea with `created_by` empty.
+    - **Live events** are published for all of the above.
+
+Feeds are downloaded in parallel (8 workers) with conditional GET (`ETag` / `Last-Modified`), so an unchanged feed costs one small request; storing stays on one thread.
 
 A failing feed is logged and skipped. It never stops the run.
 
@@ -138,13 +157,20 @@ All credentials belong to the user's own accounts. They are stored in the `setti
 `ai.engine_name()` picks, in order: **Claude** (`ANTHROPIC_API_KEY` set) → **open-source local model** (`LYKA_AI_BASE_URL` set — any OpenAI-compatible server such as Ollama, called over stdlib `urllib`, with JSON-schema response format) → **rules engine**. Each real-model path falls back to the rules engine on any error and records why on the idea. The UI shows which engine produced each idea.
 
 ## 7. Real-time updates
-- Server-sent events on `/api/stream`. The server checks a version counter every 10 s and sends a keep-alive otherwise. The browser shows a "New stories arrived" toast and refreshes the dashboard.
-- The source is RSS polling (every 30 min by default). True push would need publisher webhooks or paid news APIs (v2).
+- `app/live.py` is an in-process event bus. Every change calls `live.publish(kind, data)`: `news`, `breaking`, `project`, `calendar`, `idea`, `market` (DLD), `metrics`, `sync` (start, finish, next check) and `sources`. Events get increasing ids and stay in a 500-event ring buffer.
+- `/api/stream` (SSE) blocks on the bus and writes each event the moment it is published, with a keep-alive every 15 s for proxies and the tunnel. A browser that reconnects sends `Last-Event-ID` and receives what it missed; if the buffer no longer reaches back, the `hello` event says `gap: true` and the page redraws.
+- `/api/poll` is the fallback. Cloudflare quick tunnels, which carry the public workers.dev address, buffer `text/event-stream` and do not support SSE. On `*.workers.dev` and `*.trycloudflare.com` the browser long-polls straight away. Anywhere else it falls back when the stream has not sent `hello` within 6 s. Each poll returns the moment an event is published, so updates still arrive within about a second.
+- The browser opens one stream after sign-in. The page on screen redraws in place (scroll position kept) when an event concerns it: dashboard, news item, project, calendar, reports, studio, idea, admin. If the user is typing or has a dialog open, a **Show new updates** pill appears instead. On the news list, new stories show as a pill so the list does not move while reading.
+- Breaking news shows a red banner on every page and, if the user allowed it, a desktop notification while the tab is in the background. The tab title counts unseen stories.
+- The top bar shows the connection state (Live / Reconnecting), when news was last checked and when the next check runs. Relative times ("5m ago") update every 30 s.
+- Schedules (env vars): news every 5 min (`LYKA_SYNC_MINUTES`), social metrics every 15 min (`LYKA_METRICS_MINUTES`), DLD every hour (`LYKA_DLD_HOURS`). **Sync now** runs in the background and returns at once; its progress arrives on the stream.
+- Followers: `project` events carry the project's name and community and `news` events list the projects and communities they touch, so the browser can alert people who follow them (toast, plus a desktop notification in a background tab).
+- Limit: the news itself still comes from RSS polling, so a story reaches the portal within about 5 minutes of the publisher's feed updating. True push would need publisher webhooks or paid news APIs.
 
 ## 8. Data accuracy rules
 - Every news item stores its original URL, source name and publication date. The UI shows all three.
 - Verification is shown as a coloured badge everywhere: news, projects, history and the calendar.
-- News never changes project facts automatically. A manager edits the project, and the change is logged with a note, date, source and verification level.
+- News never changes project facts automatically. It can only suggest a status (a `news_signal` entry); a manager applies or dismisses it, and the change is logged with a note, date, source and verification level.
 - Seed data is labelled with its provenance ("public reporting up to mid-2026").
 
 ## 9. Security

@@ -80,6 +80,23 @@ MIGRATIONS = [
     "ALTER TABLE dld_transactions ADD COLUMN grp TEXT",  # Sales | Mortgage | Gifts (DLD open-data gateway)
     "ALTER TABLE dld_transactions ADD COLUMN offplan INTEGER",
     "ALTER TABLE dld_transactions ADD COLUMN project TEXT",  # full article text when the feed carries it (content:encoded)
+    "ALTER TABLE project_events ADD COLUMN suggested_status TEXT",  # status a news headline suggests; a person confirms it
+    "ALTER TABLE events ADD COLUMN news_id INTEGER REFERENCES news(id)",  # calendar entries detected automatically in a story
+    "CREATE INDEX IF NOT EXISTS ix_events_news ON events(news_id)",
+    # SkyscraperCity-style structure: community (district), use type, floor counter, team status reports, follows, leads.
+    "ALTER TABLE projects ADD COLUMN district TEXT",
+    "ALTER TABLE projects ADD COLUMN use_type TEXT",  # Res | Com | Mixed-Use | Hotel | Infrastructure | Masterplan | Civic
+    "ALTER TABLE projects ADD COLUMN floors_built INTEGER",  # floor counter: highest floor reached so far
+    "ALTER TABLE project_events ADD COLUMN floor INTEGER",  # floor reached at this update ("now at 42 of 80 floors")
+    "ALTER TABLE project_events ADD COLUMN reported_by INTEGER REFERENCES users(id)",  # a team member's status report
+    "ALTER TABLE news ADD COLUMN district TEXT",
+    "CREATE INDEX IF NOT EXISTS ix_news_district ON news(district)",
+    "ALTER TABLE events ADD COLUMN created_at TEXT",
+    """CREATE TABLE IF NOT EXISTS follows(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('project','district')),
+       ref TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now')), PRIMARY KEY(user_id, kind, ref))""",
+    """CREATE TABLE IF NOT EXISTS project_leads(id INTEGER PRIMARY KEY, news_id INTEGER UNIQUE REFERENCES news(id), title TEXT, height_m REAL, floors INTEGER,
+       city TEXT, country TEXT, region TEXT, district TEXT, status_guess TEXT, use_guess TEXT, state TEXT DEFAULT 'open' CHECK(state IN ('open','created','dismissed')),
+       project_id INTEGER REFERENCES projects(id), created_at TEXT DEFAULT (datetime('now')))""",
     # Some feeds occasionally emit a doubled link ("https://site.comhttps://site.com/story"); keep the real one.
     "UPDATE OR IGNORE news SET url=substr(url, instr(substr(url,9),'http')+8) WHERE instr(substr(url,9),'http')>0 AND url LIKE 'http%'",
 ]

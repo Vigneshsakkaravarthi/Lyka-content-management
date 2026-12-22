@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -16,7 +17,7 @@ os.environ.pop("LYKA_AI_BASE_URL", None)
 os.environ["LYKA_OLLAMA_URL"] = "http://127.0.0.1:9"  # never reach a real local model from tests
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import ai, connectors, db, facts, ingest, seed, server  # noqa: E402
+from app import ai, connectors, db, facts, ingest, live, seed, server  # noqa: E402
 
 RSS = b"""<?xml version="1.0"?><rss><channel>
 <item><title>Emaar launches new off-plan towers in Dubai Creek Harbour - Gulf News</title><link>https://example.com/a</link>
@@ -331,6 +332,280 @@ class Api(unittest.TestCase):
     def test_static_and_traversal(self):
         with urllib.request.urlopen(self.base + "/../app/db.py") as r:
             self.assertIn(b"<!DOCTYPE html>", r.read())  # falls back to the SPA, never serves source
+
+    def test_live_stream_pushes_and_replays(self):
+        """An open browser gets each change within moments; a reconnecting one gets what it missed."""
+        ck = self.login("viewer@lyka.local")
+        before = live.last_id()
+
+        def read_events(headers, want):
+            req = urllib.request.Request(self.base + "/api/stream", headers={"Cookie": ck, **headers})
+            got = []
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual(r.headers.get("Content-Type"), "text/event-stream")
+                kind = None
+                for raw in r:
+                    line = raw.decode().strip()
+                    if line.startswith("event: "):
+                        kind = line[7:]
+                    elif line.startswith("data: ") and kind:
+                        got.append((kind, json.loads(line[6:])))
+                        if len([g for g in got if g[0] != "hello"]) >= want:
+                            return got
+            return got
+
+        threading.Timer(0.5, lambda: live.publish("calendar", {"added": [{"id": 1}]})).start()
+        got = read_events({}, 1)
+        self.assertEqual(got[0][0], "hello")
+        self.assertIn(("calendar", {"added": [{"id": 1}]}), got)
+        live.publish("project", {"id": 7})
+        replay = read_events({"Last-Event-ID": str(before)}, 2)  # missed both events while "offline"
+        self.assertEqual([k for k, _ in replay if k != "hello"], ["calendar", "project"])
+        self.assertEqual(self.call("GET", "/api/stream")[0], 401)  # never streams to anonymous visitors
+
+    def test_new_story_updates_project_calendar_and_ideas_live(self):
+        p = db.row("SELECT * FROM projects WHERE slug='burj-azizi'")
+        src = db.row("SELECT * FROM sources LIMIT 1")
+        now = ingest.datetime.now(ingest.timezone.utc)
+        pub = now.strftime("%a, %d %b %Y %H:%M:%S GMT")
+        launch = (now + ingest.timedelta(days=20)).strftime("%d %B %Y")
+        rss = f"""<rss><channel>
+<item><title>Burj Azizi construction delayed as Azizi revises plans</title><link>https://example.com/live1</link><pubDate>{pub}</pubDate>
+<description>The Dubai developer said work is paused.</description></item>
+<item><title>Emaar to launch Dubai Hills waterfront villas tomorrow</title><link>https://example.com/live2</link><pubDate>{pub}</pubDate>
+<description>Sales open on {launch} for investors and expat buyers, with off-plan payment plans.</description></item>
+</channel></rss>""".encode()
+        seen = live.last_id()
+        new = []
+        ingest.store_items(ingest.parse_feed(rss), src, new)
+        self.assertEqual(len(new), 2)
+        ingest.announce(new)
+        kinds = [k for _, k, _ in live.since(seen)]
+        for k in ("news", "project", "calendar"):
+            self.assertIn(k, kinds)
+        sig = db.row("SELECT * FROM project_events WHERE project_id=? AND type='news_signal'", (p["id"],))
+        self.assertEqual((sig["suggested_status"], sig["source_url"]), ("On Hold", "https://example.com/live1"))
+        self.assertEqual(db.row("SELECT status FROM projects WHERE id=?", (p["id"],))["status"], p["status"])  # a person confirms it
+        dates = [e["date"] for e in db.rows("SELECT date FROM events WHERE news_id=? ORDER BY date", (new[1]["id"],))]
+        tomorrow = (now.astimezone(ingest.DUBAI_TZ).date() + ingest.timedelta(days=1)).isoformat()
+        self.assertIn(tomorrow, dates)
+        self.assertIn((now + ingest.timedelta(days=20)).date().isoformat(), dates)
+        ingest.announce(new)  # a repeat run adds nothing twice
+        self.assertEqual(len(db.rows("SELECT 1 FROM events WHERE news_id=?", (new[1]["id"],))), len(dates))
+        # the Dubai launch is relevant enough to get a content idea without anyone clicking
+        auto = db.row("SELECT * FROM content_ideas WHERE news_id=?", (new[1]["id"],))
+        self.assertIsNotNone(auto)
+        self.assertIsNone(auto["created_by"])
+        # the signal is shown for review; applying it records history and clears it
+        ck = self.login("manager@lyka.local")
+        dash = self.call("GET", "/api/dashboard", cookie=ck)[1]
+        self.assertIn(sig["id"], [e["id"] for e in dash["signals_to_review"]])
+        code, pj, _ = self.call("PUT", f"/api/projects/{p['id']}", {"status": "On Hold", "change_source": sig["source_url"], "resolve_signal": sig["id"]}, cookie=ck)
+        self.assertEqual((code, pj["status"]), (200, "On Hold"))
+        self.assertIsNone(db.row("SELECT suggested_status FROM project_events WHERE id=?", (sig["id"],))["suggested_status"])
+        self.assertEqual(self.call("POST", f"/api/projects/{p['id']}/signals/{sig['id']}/dismiss", cookie=self.login("content@lyka.local"))[0], 403)
+
+    def test_communities_rankings_and_whats_new(self):
+        """SkyscraperCity's structure: community pages with live DLD sales, auto status lists, one live activity feed."""
+        self.assertEqual(db.row("SELECT district FROM projects WHERE slug='burj-khalifa'")["district"], "Downtown Dubai")
+        db.exec_("INSERT INTO dld_transactions(uid,txn_date,area,grp,amount,area_sqm,offplan,project) VALUES('t-bb-1','2026-12-20','BUSINESS BAY','Sales',2000000,100,1,'Test Tower BB')")
+        self.addCleanup(db.exec_, "DELETE FROM dld_transactions WHERE uid='t-bb-1'")  # other tests count DLD rows
+        ck = self.login("viewer@lyka.local")
+        code, ds, _ = self.call("GET", "/api/districts", cookie=ck)
+        bb = next(x for x in ds["items"] if x["name"] == "Business Bay")
+        self.assertEqual((code, bb["sales"], bb["offplan_pct"]), (200, 1, 100.0))
+        code, d, _ = self.call("GET", "/api/districts/Business%20Bay", cookie=ck)
+        self.assertEqual((code, d["market"]["sales"]["n"], d["market"]["top_projects"][0]["k"]), (200, 1, "Test Tower BB"))
+        self.assertEqual(self.call("GET", "/api/districts/Atlantis", cookie=ck)[0], 404)
+        code, r, _ = self.call("GET", "/api/rankings?city=Dubai&class=Supertall", cookie=ck)
+        done = next(g for g in r["groups"] if g["group"] == "Completed & topped out")
+        self.assertIn("Burj Khalifa", [p["name"] for p in done["items"]])
+        self.assertTrue(all(p["height_m"] >= 300 for g in r["groups"] for p in g["items"]))
+        code, feed, _ = self.call("GET", "/api/activity?kind=news", cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertTrue(feed["items"] and all(i["kind"] == "news" and i["ts"].endswith("Z") for i in feed["items"]))
+        self.assertEqual(self.call("GET", "/api/activity?kind=gossip", cookie=ck)[0], 400)
+
+    def test_floor_counter_team_report_follow(self):
+        ck = self.login("manager@lyka.local")
+        pid = db.row("SELECT id FROM projects WHERE slug='jeddah-tower'")["id"]
+        db.exec_("UPDATE projects SET floors=150 WHERE id=?", (pid,))
+        for date, floor in (("2026-09-01", 70), ("2026-12-01", 100)):
+            code, p, _ = self.call("POST", f"/api/projects/{pid}/events", {"date": date, "title": f"Now at {floor} floors", "type": "construction_progress", "floor": floor}, cookie=ck)
+            self.assertEqual(code, 200)
+        g = p["progress"]
+        self.assertEqual((g["floors_built"], g["pct"]), (100, 67))
+        self.assertAlmostEqual(g["pace_per_month"], 10.0, delta=0.3)
+        self.assertTrue("2027-04-01" < g["projected_topout"] < "2027-06-01")
+        self.assertEqual(self.call("POST", f"/api/projects/{pid}/events", {"date": "2026-12-02", "title": "x", "floor": 999}, cookie=ck)[0], 400)
+        # any team member can report a status change; it waits for a manager
+        vk = self.login("viewer@lyka.local")
+        code, p, _ = self.call("POST", f"/api/projects/{pid}/reports", {"status": "Topped Out", "note": "Crown visible", "source_url": "https://example.com/jt"}, cookie=vk)
+        self.assertEqual((code, p["status"]), (200, db.row("SELECT status FROM projects WHERE id=?", (pid,))["status"]))
+        rep = next(e for e in p["events"] if e["type"] == "team_report")
+        self.assertEqual((rep["suggested_status"], rep["reporter"], rep["verification"]), ("Topped Out", "Viewer", "unverified"))
+        self.assertEqual(self.call("POST", f"/api/projects/{pid}/reports", {"status": "Bogus"}, cookie=vk)[0], 400)
+        self.assertIn(rep["id"], [e["id"] for e in self.call("GET", "/api/dashboard", cookie=ck)[1]["signals_to_review"]])
+        # follows: the viewer follows the project and sees its activity on the dashboard
+        code, f, _ = self.call("POST", "/api/follows", {"kind": "project", "ref": str(pid)}, cookie=vk)
+        self.assertEqual((code, f["follows"]), (200, [{"kind": "project", "ref": str(pid)}]))
+        self.assertIn(pid, [a["project_id"] for a in self.call("GET", "/api/dashboard", cookie=vk)[1]["following"]])
+        self.assertEqual(self.call("POST", "/api/follows", {"kind": "district", "ref": "Atlantis"}, cookie=vk)[0], 400)
+        self.assertEqual(self.call("POST", "/api/follows", {"kind": "project", "ref": str(pid), "on": False}, cookie=vk)[1]["follows"], [])
+
+    def test_project_lead_from_news(self):
+        src = db.row("SELECT * FROM sources LIMIT 1")
+        pub = ingest.datetime.now(ingest.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        rss = f"""<rss><channel><item><title>Developer unveils 450m Skyview Tower with 101 floors in Business Bay</title>
+<link>https://example.com/lead1</link><pubDate>{pub}</pubDate><description>Residential supertall launch in Dubai.</description></item></channel></rss>""".encode()
+        new = []
+        ingest.store_items(ingest.parse_feed(rss), src, new)
+        self.assertEqual(new[0]["district"], "Business Bay")
+        ingest.announce(new)
+        lead = db.row("SELECT * FROM project_leads WHERE news_id=?", (new[0]["id"],))
+        self.assertEqual((lead["height_m"], lead["floors"], lead["district"], lead["state"]), (450, 101, "Business Bay", "open"))
+        ck = self.login("manager@lyka.local")
+        code, p, _ = self.call("POST", "/api/projects", {"name": "Skyview Tower", "height_m": 450, "floors": 101, "district": "Business Bay",
+                                                         "use_type": "Res", "lead_id": lead["id"]}, cookie=ck)
+        self.assertEqual((code, p["district"], p["height_class"]), (200, "Business Bay", "Supertall"))
+        self.assertEqual(db.row("SELECT state FROM project_leads WHERE id=?", (lead["id"],))["state"], "created")
+        self.assertEqual([n["url"] for n in p["news"]], ["https://example.com/lead1"])
+        self.assertEqual(self.call("POST", "/api/projects", {"name": "X", "use_type": "Castle"}, cookie=ck)[0], 400)
+
+    def test_project_import(self):
+        ck = self.login("manager@lyka.local")
+        text = "#U/C | Import Test Tower | 363m | 108F | Res | Business Bay\n#COMPLETED | Burj Khalifa | 828m | 163F | Downtown Dubai\n|  |"
+        code, r, _ = self.call("POST", "/api/projects/import", {"text": text, "source_url": "https://example.com/list"}, cookie=ck)
+        self.assertEqual((code, [c["name"] for c in r["created"]], r["skipped"]), (200, ["Import Test Tower"], ["Burj Khalifa"]))
+        p = db.row("SELECT * FROM projects WHERE name='Import Test Tower'")
+        self.assertEqual((p["district"], p["status"], p["height_m"], p["region"], p["sources"]), ("Business Bay", "Under Construction", 363.0, "Dubai", '["https://example.com/list"]'))
+        self.assertEqual(self.call("POST", "/api/projects/import", {"text": text}, cookie=self.login("content@lyka.local"))[0], 403)
+
+    def test_live_poll_fallback(self):
+        """Long polling (for Cloudflare quick tunnels, which buffer event streams) delivers the same events."""
+        ck = self.login("viewer@lyka.local")
+        code, hs, _ = self.call("GET", "/api/poll?after=-1", cookie=ck)
+        self.assertEqual((code, hs["events"], hs["gap"]), (200, [], False))
+        start = hs["last"]
+        threading.Timer(0.5, lambda: live.publish("calendar", {"added": [{"id": 2}]})).start()
+        t0 = time.monotonic()
+        code, got, _ = self.call("GET", f"/api/poll?after={start}", cookie=ck)  # waits for the event
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertEqual([(e["kind"], e["data"]) for e in got["events"]], [("calendar", {"added": [{"id": 2}]})])
+        live.publish("project", {"id": 9})
+        code, again, _ = self.call("GET", f"/api/poll?after={start}", cookie=ck)  # a slow page catches up at once
+        self.assertEqual([e["kind"] for e in again["events"]], ["calendar", "project"])
+        self.assertEqual(again["last"], again["events"][-1]["id"])
+        self.assertEqual(self.call("GET", "/api/poll?after=-1")[0], 401)
+
+    def test_live_state_endpoint(self):
+        ck = self.login("viewer@lyka.local")
+        code, st, _ = self.call("GET", "/api/live", cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertIn("running", st["sync"])
+
+
+class LiveParts(unittest.TestCase):
+    def test_bus_wait_and_gap(self):
+        a = live.publish("news", {"count": 1})
+        self.assertEqual([e[0] for e in live.since(a - 1)], [a])
+        threading.Timer(0.2, lambda: live.publish("idea", {"id": 1})).start()
+        self.assertEqual(live.wait(live.last_id(), 3)[0][1], "idea")
+        self.assertEqual(live.wait(live.last_id(), 0.1), [])
+        for _ in range(600):
+            live.publish("sync", {})
+        self.assertIsNone(live.since(a))  # too old for the buffer: the browser is told to redraw instead
+
+    def test_communities_and_leads_detect(self):
+        self.assertEqual(ingest.classify("Emaar launches waterfront towers in Business Bay")["district"], "Business Bay")
+        self.assertEqual(ingest.classify("JVC rents climb as Dubai tenants move inland")["district"], "Jumeirah Village Circle")
+        self.assertIsNone(ingest.classify("Downtown Manhattan office tower sold in New York")["district"])  # only Dubai/UAE stories
+        lead = lambda t, pid=None: ingest.project_lead({"title": t, "summary": "", "project_id": pid, "region": "Dubai"})
+        self.assertEqual(lead("Binghatti reveals 557m residential tower"), (557.0, None))
+        self.assertEqual(lead("New 80-storey hotel tower planned for Dubai Marina"), (None, 80))
+        self.assertIsNone(lead("Tower sells 300 sq m penthouse for AED 50 million"))  # area, not height
+        self.assertIsNone(lead("Prince Alwaleed's $470m hotel deal"))  # money, not height
+        self.assertIsNone(ingest.project_lead({"title": "Oman hotel tower adds 30 floors", "summary": "", "project_id": None, "region": "GCC"}))  # small, outside UAE
+        self.assertIsNone(lead("Burj Azizi reaches 725m", 3))  # already a tracked project
+        self.assertEqual(server.places.height_class(828), "Megatall")
+
+    def test_parse_ssc_title_lines(self):
+        P = server.places.parse_ssc_line
+        self.assertEqual(P("#U/C | Bayz 101 Tower | 363m | 108F | Res | Business Bay"),
+                         {"status": "Under Construction", "name": "Bayz 101 Tower", "height_m": 363.0, "floors": 108, "use_type": "Res", "district": "Business Bay", "city": "Dubai"})
+        d = P("#UNDER C | Canal Crown | 184m + 178m | 2x36F | Res | Business Bay")
+        self.assertEqual((d["height_m"], d["floors"]), (184.0, 36))
+        d = P("#GROUND WORKS | Tiger Sky Tower | 600m+ | 120F+ | Res | Business Bay")
+        self.assertEqual((d["status"], d["height_m"], d["floors"]), ("Ground Works", 600.0, 120))
+        d = P("#GROUND WORKS | Avarra by Palace | 78F | ???m | Res | Business Bay")
+        self.assertEqual((d["name"], d["height_m"], d["floors"]), ("Avarra by Palace", None, 78))
+        d = P("ISLAMABAD | CIELO Tower | 28 Fl | MIX | U/C")
+        self.assertEqual((d["city"], d["name"], d["floors"], d["use_type"], d["status"]), ("Islamabad", "CIELO Tower", 28, "Mixed-Use", "Under Construction"))
+        self.assertIsNone(P("   "))
+
+    def test_content_safety_checks(self):
+        p = {"hook": "Off-plan is a safe bet in this booming market.", "video_script": "3-15s Off-plan sales hit 67.3% (Source: Construction Week)",
+             "caption_en": "", "hashtags": ["#DubaiRealEstate", "#dubairealestate", "#LykaRealty"]}
+        facts_ = [{"fact": "67.3% of those sales were off-plan.", "source": "Dubai Land Department open data"}]
+        self.assertEqual(ai.risky_claims(p), ["safe bet", "booming"])
+        self.assertEqual(ai.misattributed(p, facts_), ["67.3% is credited to Construction Week, but it comes from Dubai Land Department open data"])
+        self.assertEqual(ai.dedupe_tags(p["hashtags"]), ["#DubaiRealEstate", "#LykaRealty"])
+        self.assertEqual(ai.risky_claims({"hook": "Prices rose 4% this quarter, per DLD."}), [])
+
+    def test_related_facts_must_share_a_name(self):
+        n = {"title": "Aldar launches $8.2bn Dubai masterplan, its biggest city project", "source_name": "CW", "url": "", "published_at": "2026-12-14"}
+        unrelated = {"title": "Azizi breaks ground on US $1.28bn Endowment District", "summary": "Azizi Developments has broken ground on a $1.28bn district.",
+                     "source_name": "Big Project ME", "url": "https://x", "published_at": "2026-12-14"}
+        related = {"title": "Aldar unveils The Grounds in Dubai", "summary": "Aldar launches The Grounds with nearly 12,000 homes.",
+                   "source_name": "Arabian Business", "url": "https://y", "published_at": "2026-12-14"}
+        got = facts.for_news(n, [unrelated, related])
+        self.assertEqual([f["source"] for f in got if f["kind"] == "related"], ["Arabian Business"])
+        self.assertEqual(facts.extract_facts("Dubai sales hit AED 2bn in the third quarter, says the land department.\n"
+                                             "The post Azizi breaks ground on US $1.28bn district appeared first on Big Project ME."),
+                         ["Dubai sales hit AED 2bn in the third quarter, says the land department."])
+        self.assertNotIn("appeared first", ingest.clean("<p>Sales rose 5%.</p> The post Azizi breaks ground appeared first on Big Project ME."))
+
+    def test_status_signal(self):
+        cases = {"Tower project cancelled after review": "Cancelled", "Mega tower construction delayed to 2029": "On Hold",
+                 "Burj Azizi tops out at 725m": "Topped Out", "Museum officially opens in Abu Dhabi": "Completed",
+                 "Developer breaks ground on 100-storey tower": "Under Construction", "Council approves new skyscraper": "Approved",
+                 "Prices rise in Dubai Marina": None}
+        for title, want in cases.items():
+            self.assertEqual(ingest.status_signal(title), want, title)
+
+    def test_future_dates_are_conservative(self):
+        today = ingest.datetime.now(ingest.DUBAI_TZ).date()
+        pub = f"{today.isoformat()}T08:00:00Z"
+        self.assertEqual([d for d, _ in ingest.future_dates("Metro line opens tomorrow", "", pub)], [(today + ingest.timedelta(days=1)).isoformat()])
+        soon = today + ingest.timedelta(days=40)
+        self.assertEqual([d for d, _ in ingest.future_dates(f"Expo launch set for {soon.day} {soon:%B}", "", pub)], [soon.isoformat()])
+        self.assertEqual([d for d, _ in ingest.future_dates(f"Registration opens {soon:%B} {soon.day}, {soon.year} for the auction", "", pub)], [soon.isoformat()])
+        self.assertEqual(ingest.future_dates(f"Christmas market launches, running until {soon.day} {soon:%B}", "", pub), [])  # an end date
+        self.assertEqual(ingest.future_dates("Property Expo opens on 19 December", "", "2024-12-01T08:00:00Z"), [])  # old article in the feed
+        self.assertEqual(ingest.future_dates("Sales rose 20% on 15 January", "", pub), [])  # no event verb: a past figure, not a plan
+        past = today - ingest.timedelta(days=10)
+        self.assertEqual(ingest.future_dates(f"Tower completed on {past.day} {past:%B}", "", pub), [])  # past date
+        self.assertEqual(ingest.future_dates("Launch planned for 2031", "", pub), [])  # too vague to put on a calendar
+
+
+class LocalModel(unittest.TestCase):
+    def test_reasoning_models_do_not_spend_the_budget_thinking(self):
+        self.assertEqual(ai._think("qwen3:8b"), {"think": False})
+        self.assertEqual(ai._think("gpt-oss:20b"), {"think": "low"})
+        self.assertEqual(ai._think("gemma3:12b"), {})  # not a thinking model: sending "think" would be refused
+
+    def test_tamil_spellings_are_fixed(self):
+        self.assertEqual(ai.fix_tamil("டுபாய் சந்தை"), "துபாய் சந்தை")
+        self.assertEqual(ai.fix_tamil("ல்யா ரியல் எஸ்டேட்டுக்கு DM செய்யவும்"), "Lyka Realty-க்கு DM செய்யவும்")
+        self.assertEqual(ai.fix_tamil("லைகா ரியல்டியின் குழு"), "Lyka Realty-யின் குழு")
+        self.assertIsNone(ai.fix_tamil(None))
+
+    def test_rules_ideas_have_no_duplicate_hashtags(self):
+        item = {"title": "Dubai off-plan sales rise in Dubai Marina", "summary": "Dubai off-plan sales rose.", "region": "Dubai",
+                "category": "Market", "tags": "offplan", "source_name": "Test", "url": "http://x", "published_at": "2026-12-20"}
+        _, p, _ = ai.recommend(item)
+        tags = [t.lower() for t in p["hashtags"]]
+        self.assertEqual(len(tags), len(set(tags)))
 
 
 if __name__ == "__main__":
