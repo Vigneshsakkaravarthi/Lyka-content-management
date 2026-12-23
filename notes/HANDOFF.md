@@ -31,6 +31,10 @@ Updated: 2026-12-22
 - Live updates through the public address (2026-12-22): Cloudflare quick tunnels do not carry SSE, so `/api/poll` (long polling) was added. On workers.dev the browser polls straight away; elsewhere it falls back after 6 s with no `hello`. A browser test with the stream blocked showed an update 0.8 s after a manager added an event. `deploy/run-portal.cmd` now defaults news checks to 5 min (was 30). Asset links carry `?v=` so old cached scripts are not used.
 
 ## Current state
+- 2026-12-23: the portal is public from this Mac at https://lyka-portal.lykacrm.workers.dev. That is the Cloudflare account signed in here, workers.dev name `lykacrm`, KV `lyka-portal-origin` (id in `deploy/worker/wrangler.mac.toml`). The Mac runs three processes: the portal on 127.0.0.1:8780 (8765 is TabTracker, 8770 is macOS sharingd), `cloudflared` quick tunnel, and `deploy/publish_url.py` with `LYKA_KV_NAMESPACE`. Logs are in `data/logs/`.
+- Those processes were started from a Claude Code session. They stop when that session ends or the Mac restarts, unless launchd agents are installed (auto mode blocked creating them; the user must approve).
+- The four logins on this Mac now have random passwords in `data/PASSWORDS.txt` (git-ignored, mode 600). `Lyka@2026` no longer works here.
+- Do not touch the `lyka-edge` named tunnel in that account: another service uses it.
 - The live site (https://lyka-portal.antony-johith03.workers.dev) answered 503 "office PC is offline" on 2026-12-22, and runs the old code until the office PC pulls and restarts.
 - All work is committed locally on `main`. Vigneshsakkaravarthi has read-only access to johithjpr-lab/Lyka-content-management (checked 2026-12-22), so it cannot push there directly.
 - The repo is public and the README lists the default password `Lyka@2026`. The passwords on the live portal must be changed.

@@ -8,7 +8,8 @@ import os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TUNNEL_LOG = os.path.join(ROOT, "data", "logs", "tunnel.log")
-NAMESPACE = "4441c358d13449608d3cc074d7bc1c5c"  # deploy/worker/wrangler.toml
+# deploy/worker/wrangler.toml (office PC); the Mac sets LYKA_KV_NAMESPACE to the id in wrangler.mac.toml
+NAMESPACE = os.environ.get("LYKA_KV_NAMESPACE", "4441c358d13449608d3cc074d7bc1c5c")
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 

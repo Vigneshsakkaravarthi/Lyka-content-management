@@ -1,0 +1,11 @@
+# Same Worker, deployed to the Cloudflare account signed in on the Mac (workers.dev name "lykacrm"):
+#   https://lyka-portal.lykacrm.workers.dev  ->  quick tunnel on the Mac  ->  portal on localhost:8780
+# Deploy: wrangler deploy -c deploy/worker/wrangler.mac.toml   (deploy/mac/README.md)
+name = "lyka-portal"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "ORIGIN"
+id = "ca61a1ee92104051b22528102c687e41"
