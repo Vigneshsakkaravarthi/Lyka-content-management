@@ -32,7 +32,7 @@ Updated: 2026-12-22
 
 ## Current state
 - 2026-12-23: the portal is public from this Mac at https://lyka-portal.lykacrm.workers.dev. That is the Cloudflare account signed in here, workers.dev name `lykacrm`, KV `lyka-portal-origin` (id in `deploy/worker/wrangler.mac.toml`). The Mac runs three processes: the portal on 127.0.0.1:8780 (8765 is TabTracker, 8770 is macOS sharingd), `cloudflared` quick tunnel, and `deploy/publish_url.py` with `LYKA_KV_NAMESPACE`. Logs are in `data/logs/`.
-- Those processes were started from a Claude Code session. They stop when that session ends or the Mac restarts, unless launchd agents are installed (auto mode blocked creating them; the user must approve).
+- Those processes were started from a Claude Code session and stop when it ends. launchd agents `~/Library/LaunchAgents/com.lyka.portal-{portal,tunnel,publish}.plist` run `deploy/mac/run-*.sh` with KeepAlive. macOS loads them at the next login. To start them now: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lyka.portal-<name>.plist`. Stop them with `launchctl bootout gui/$(id -u)/com.lyka.portal-<name>`. If a log in `data/logs/` shows "Operation not permitted", macOS privacy settings are blocking access to ~/Documents: give bash Full Disk Access, or move the repo out of Documents.
 - The four logins on this Mac now have random passwords in `data/PASSWORDS.txt` (git-ignored, mode 600). `Lyka@2026` no longer works here.
 - Do not touch the `lyka-edge` named tunnel in that account: another service uses it.
 - The live site (https://lyka-portal.antony-johith03.workers.dev) answered 503 "office PC is offline" on 2026-12-22, and runs the old code until the office PC pulls and restarts.
